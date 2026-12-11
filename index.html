@@ -2659,6 +2659,33 @@
           </div>
         </div>
 
+        <!-- Panel Import & Export Template Word (Ekskul, Hafalan, Hadits/Doa, BQL, Absensi & Catatan Wali) -->
+        <div class="card" style="border-left:4px solid #2563eb;background:#f8fafc;">
+          <div class="card-header" style="margin-bottom:8px;">
+            <div>
+              <h3 class="card-title" style="color:#1e40af;">📄 Import &amp; Export Template Word (.doc / .docx) — Hafalan, BQL, Ekskul, Absensi &amp; Catatan Wali</h3>
+              <p class="card-desc">
+                Unduh template Word berisi seluruh daftar siswa (beserta nilai yang sudah terisi), lengkapi nilai di Microsoft Word, lalu unggah kembali untuk memperbarui data secara otomatis.
+              </p>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <select id="hafalan-word-scope" style="width:auto;min-width:230px;font-weight:700;">
+              <option value="all">Semua Siswa (${state.students.length} Siswa)</option>
+              <option value="single">Hanya Siswa Aktif (${esc(st.name)})</option>
+            </select>
+
+            <button type="button" class="btn btn-primary btn-sm" onclick="downloadHafalanWordTemplate()">
+              ⬇ Download Template Word (.doc)
+            </button>
+
+            <label class="btn btn-outline btn-sm" style="cursor:pointer;margin:0;background:#ffffff;">
+              ⬆ Import Nilai dari Word (.doc / .docx)
+              <input type="file" accept=".doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style="display:none;" onchange="importHafalanFromWord(event)" />
+            </label>
+          </div>
+        </div>
+
         <!-- Bagian A: Editor Predikat Akademik & Hafalan (Global atau Per Siswa) -->
         <div class="grid-2">
           <div class="card">
@@ -4290,6 +4317,383 @@
         reader.onload = function(e) {
           try {
             processImportedTPHTML(e.target.result, targetSubId, mode);
+          } catch (err) {
+            console.error(err);
+            showToast("Gagal membaca file Word. Pastikan format file sesuai template.", "err");
+          }
+        };
+        reader.readAsText(file, "UTF-8");
+      }
+      event.target.value = "";
+    }
+
+    function downloadHafalanWordTemplate() {
+      const scopeEl = document.getElementById("hafalan-word-scope");
+      const scope = scopeEl ? scopeEl.value : "all";
+      const targetStudents = scope === "single"
+        ? state.students.filter(s => s.id === activeStudentId)
+        : state.students;
+
+      if (!targetStudents.length) {
+        showToast("Tidak ada data siswa untuk diekspor.", "warn");
+        return;
+      }
+
+      const studentSectionsHTML = targetStudents.map((st, sIdx) => {
+        const haf = ensureHafalanRec(st.id);
+        const cfg = getStudentEffectiveConfig(st.id);
+        const ekskuls = state.studentEkskul[st.id] || [];
+        const hafCodes = cfg.hafalanPredicates.map(p => p.code).join(" / ");
+
+        const surahRows = cfg.surahList.map((surah, idx) => `
+          <tr>
+            <td align="center">${idx + 1}</td>
+            <td>${esc(surah)}</td>
+            <td align="center"><strong>${esc(haf.surahGrades[surah] || "B")}</strong></td>
+          </tr>
+        `).join("");
+
+        const haditsRows = cfg.haditsList.map((hd, idx) => `
+          <tr>
+            <td align="center">${idx + 1}</td>
+            <td>${esc(hd)}</td>
+            <td align="center"><strong>${esc(haf.haditsGrades[hd] || "A")}</strong></td>
+          </tr>
+        `).join("");
+
+        const ekskulRows = (ekskuls.length ? ekskuls : [{ name: "Pramuka", predikat: "Baik", ket: "" }]).map((ek, idx) => `
+          <tr>
+            <td align="center">${idx + 1}</td>
+            <td>${esc(ek.name)}</td>
+            <td align="center">${esc(ek.predikat)}</td>
+            <td>${esc(ek.ket)}</td>
+          </tr>
+        `).join("");
+
+        return `
+          <div style="${sIdx > 0 ? "page-break-before: always; margin-top: 24px;" : ""}">
+            <h3 style="background:#065f46;color:#ffffff;padding:6px 10px;margin-bottom:6px;">
+              SISWA ${sIdx + 1}: ${esc(st.name)} (NIS/NISN: ${esc(st.nisn || "-")})
+            </h3>
+            <p style="font-size:9pt;color:#475569;margin:0 0 8px 0;">
+              <strong>ID_SISWA:</strong> ${esc(st.id)} &nbsp;|&nbsp;
+              <strong>Kode Predikat Hafalan:</strong> ${esc(hafCodes)}
+            </p>
+
+            <p style="font-weight:bold;color:#065f46;margin:8px 0 4px 0;">A. HAFALAN AL-QUR'AN</p>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:45px;">No</th>
+                  <th>Nama Surah</th>
+                  <th style="width:95px;">Nilai (${esc(hafCodes)})</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${surahRows}
+                <tr>
+                  <td colspan="2"><strong>Deskripsi Perkembangan Hafalan Qur'an</strong></td>
+                  <td>${esc(haf.quranDesc || "")}</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <p style="font-weight:bold;color:#065f46;margin:10px 0 4px 0;">B. HAFALAN HADITS &amp; DOA HARIAN</p>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:45px;">No</th>
+                  <th>Hadits / Doa Harian</th>
+                  <th style="width:95px;">Nilai (${esc(hafCodes)})</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${haditsRows}
+                <tr>
+                  <td colspan="2"><strong>Deskripsi Perkembangan Hadits &amp; Doa</strong></td>
+                  <td>${esc(haf.haditsDesc || "")}</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <p style="font-weight:bold;color:#065f46;margin:10px 0 4px 0;">C. BQL (BACA QUR'AN &amp; LATIN), ABSENSI &amp; CATATAN WALI KELAS</p>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:220px;">Komponen Penilaian</th>
+                  <th>Isian / Keterangan</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Perkembangan Baca Qur'an</strong></td>
+                  <td>${esc(haf.bacaQuran || "")}</td>
+                </tr>
+                <tr>
+                  <td><strong>Perkembangan Baca Latin</strong></td>
+                  <td>${esc(haf.bacaLatin || "")}</td>
+                </tr>
+                <tr>
+                  <td><strong>Sakit (Hari)</strong></td>
+                  <td>${Number(st.sakit) || 0}</td>
+                </tr>
+                <tr>
+                  <td><strong>Izin (Hari)</strong></td>
+                  <td>${Number(st.izin) || 0}</td>
+                </tr>
+                <tr>
+                  <td><strong>Tanpa Keterangan / Alpa (Hari)</strong></td>
+                  <td>${Number(st.alpa) || 0}</td>
+                </tr>
+                <tr>
+                  <td><strong>Catatan Wali Kelas</strong></td>
+                  <td>${esc(st.catatanWali || "")}</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <p style="font-weight:bold;color:#065f46;margin:10px 0 4px 0;">D. KEGIATAN EKSTRAKURIKULER</p>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:45px;">No</th>
+                  <th style="width:180px;">Nama Ekstrakurikuler</th>
+                  <th style="width:110px;">Predikat</th>
+                  <th>Keterangan Ekskul</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${ekskulRows}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }).join("");
+
+      const htmlContent = `
+        <html xmlns:o='urn:schemas-microsoft-com:office:office'
+              xmlns:w='urn:schemas-microsoft-com:office:word'
+              xmlns='http://www.w3.org/TR/REC-html40'>
+        <head>
+          <meta charset='utf-8'>
+          <title>Template Nilai Hafalan, BQL, Ekskul & Absensi</title>
+          <style>
+            body { font-family: Arial, sans-serif; font-size: 10pt; }
+            h2 { color: #065f46; margin-bottom: 4px; }
+            table { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
+            th { background-color: #e2e8f0; color: #0f172a; font-weight: bold; padding: 6px; border: 1px solid #000000; text-align: center; }
+            td { padding: 5px 7px; border: 1px solid #000000; vertical-align: top; }
+          </style>
+        </head>
+        <body>
+          <h2>TEMPLATE NILAI HAFALAN QUR'AN, HADITS/DOA, BQL, EKSKUL, ABSENSI &amp; CATATAN WALI</h2>
+          <p style="font-size:9pt;color:#475569;">
+            Petunjuk: Jangan ubah teks <strong>ID_SISWA</strong> maupun nama komponen di kolom kiri. Ubah nilai, deskripsi, angka absensi, catatan wali, atau baris ekstrakurikuler lalu simpan (.doc / .docx) dan unggah kembali ke aplikasi e-Rapor.
+          </p>
+          ${studentSectionsHTML}
+        </body>
+        </html>
+      `;
+
+      const fileSuffix = scope === "single"
+        ? targetStudents[0].name.replace(/[^a-zA-Z0-9_-]/g, "_")
+        : "Semua_Siswa";
+      const blob = new Blob(["\uFEFF", htmlContent], { type: "application/msword;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", `Template_Hafalan_Ekskul_Catatan_${fileSuffix}.doc`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast(`Template Word (${targetStudents.length} siswa) berhasil diunduh.`);
+    }
+
+    function processImportedHafalanHTML(htmlString) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(htmlString, "text/html");
+      const tables = Array.from(doc.querySelectorAll("table"));
+
+      if (!tables.length) {
+        showToast("Tabel tidak ditemukan di dalam file Word.", "err");
+        return;
+      }
+
+      // Petakan tiap tabel ke siswa berdasarkan heading/paragraf ID_SISWA atau Nama Siswa sebelumnya
+      const studentMapById = new Map(state.students.map(s => [s.id.trim(), s]));
+      const studentMapByName = new Map(state.students.map(s => [s.name.trim().toLowerCase(), s]));
+
+      // Kumpulkan urutan blok elemen (h3, p, table) untuk melacak konteks siswa aktif
+      const allNodes = Array.from(doc.body.querySelectorAll("h1, h2, h3, h4, p, table"));
+      let currentStudent = state.students.length === 1 ? state.students[0] : null;
+      const updatedStudentIds = new Set();
+      const pendingEkskulReset = new Set();
+
+      for (const node of allNodes) {
+        if (node.tagName !== "TABLE") {
+          const txt = (node.textContent || "").replace(/\s+/g, " ").trim();
+          const idMatch = txt.match(/ID_SISWA\s*:\s*([a-zA-Z0-9_-]+)/i);
+          if (idMatch && studentMapById.has(idMatch[1])) {
+            currentStudent = studentMapById.get(idMatch[1]);
+            continue;
+          }
+          const nameHeaderMatch = txt.match(/^SISWA\s+\d+\s*:\s*([^(]+)/i);
+          if (nameHeaderMatch) {
+            const cleanName = nameHeaderMatch[1].trim().toLowerCase();
+            if (studentMapByName.has(cleanName)) {
+              currentStudent = studentMapByName.get(cleanName);
+            }
+          }
+          continue;
+        }
+
+        // Jika hanya 1 siswa di template tanpa header eksplisit, fallback ke activeStudentId
+        const targetSt = currentStudent || state.students.find(s => s.id === activeStudentId);
+        if (!targetSt) continue;
+
+        const haf = ensureHafalanRec(targetSt.id);
+        const cfg = getStudentEffectiveConfig(targetSt.id);
+        const rows = Array.from(node.querySelectorAll("tr"));
+        if (rows.length < 2) continue;
+
+        const headerCells = Array.from(rows[0].querySelectorAll("th, td")).map(c => c.textContent.trim().toLowerCase());
+        const headerJoined = headerCells.join(" | ");
+
+        // 1. Deteksi Tabel Ekstrakurikuler (4 kolom: No | Nama Ekstrakurikuler | Predikat | Keterangan)
+        if (headerJoined.includes("ekstrakurikuler") || headerCells.length >= 4) {
+          const newEkskuls = [];
+          for (let i = 1; i < rows.length; i++) {
+            const cells = rows[i].querySelectorAll("td, th");
+            if (cells.length < 3) continue;
+            const offset = cells.length >= 4 ? 1 : 0;
+            const ekName = (cells[offset]?.textContent || "").trim();
+            const ekPred = (cells[offset + 1]?.textContent || "").trim();
+            const ekKet = (cells[offset + 2]?.textContent || "").trim();
+            if (ekName) {
+              newEkskuls.push({
+                id: "ek_" + Date.now() + "_" + i + "_" + Math.random().toString(36).slice(2, 5),
+                name: ekName,
+                predikat: ekPred || "Baik",
+                ket: ekKet
+              });
+            }
+          }
+          if (newEkskuls.length > 0 || !pendingEkskulReset.has(targetSt.id)) {
+            state.studentEkskul[targetSt.id] = newEkskuls;
+            pendingEkskulReset.add(targetSt.id);
+            updatedStudentIds.add(targetSt.id);
+          }
+          continue;
+        }
+
+        // 2. Deteksi Tabel BQL, Absensi & Catatan Wali (2 kolom: Komponen | Isian)
+        if (headerCells.length === 2 || headerJoined.includes("komponen")) {
+          for (let i = 1; i < rows.length; i++) {
+            const cells = rows[i].querySelectorAll("td, th");
+            if (cells.length < 2) continue;
+            const label = (cells[0].textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+            const val = (cells[1].textContent || "").trim();
+
+            if (label.includes("baca qur")) {
+              haf.bacaQuran = val;
+              updatedStudentIds.add(targetSt.id);
+            } else if (label.includes("baca latin")) {
+              haf.bacaLatin = val;
+              updatedStudentIds.add(targetSt.id);
+            } else if (label.startsWith("sakit")) {
+              targetSt.sakit = Math.max(0, parseInt(val, 10) || 0);
+              updatedStudentIds.add(targetSt.id);
+            } else if (label.startsWith("izin")) {
+              targetSt.izin = Math.max(0, parseInt(val, 10) || 0);
+              updatedStudentIds.add(targetSt.id);
+            } else if (label.includes("alpa") || label.includes("tanpa keterangan")) {
+              targetSt.alpa = Math.max(0, parseInt(val, 10) || 0);
+              updatedStudentIds.add(targetSt.id);
+            } else if (label.includes("catatan wali")) {
+              targetSt.catatanWali = val;
+              updatedStudentIds.add(targetSt.id);
+            }
+          }
+          continue;
+        }
+
+        // 3. Deteksi Tabel Hafalan Al-Qur'an atau Hadits/Doa Harian (3 kolom: No | Nama Surah/Hadits | Nilai)
+        const isSurahTable = headerJoined.includes("surah");
+        const isHaditsTable = headerJoined.includes("hadits") || headerJoined.includes("doa");
+
+        for (let i = 1; i < rows.length; i++) {
+          const cells = rows[i].querySelectorAll("td, th");
+          if (cells.length < 2) continue;
+
+          const firstColText = (cells[0].textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+          // Baris Deskripsi (colspan="2" sehingga cells.length === 2)
+          if (firstColText.includes("deskripsi perkembangan")) {
+            const descVal = (cells[cells.length - 1].textContent || "").trim();
+            if (firstColText.includes("qur") || isSurahTable) {
+              haf.quranDesc = descVal;
+            } else if (firstColText.includes("hadits") || firstColText.includes("doa") || isHaditsTable) {
+              haf.haditsDesc = descVal;
+            }
+            updatedStudentIds.add(targetSt.id);
+            continue;
+          }
+
+          if (cells.length >= 3) {
+            const itemName = (cells[1].textContent || "").replace(/\s+/g, " ").trim();
+            const gradeVal = (cells[2].textContent || "").trim().toUpperCase();
+            if (!itemName || !gradeVal) continue;
+
+            if (isSurahTable || cfg.surahList.includes(itemName)) {
+              haf.surahGrades[itemName] = gradeVal;
+              updatedStudentIds.add(targetSt.id);
+            } else if (isHaditsTable || cfg.haditsList.includes(itemName)) {
+              haf.haditsGrades[itemName] = gradeVal;
+              updatedStudentIds.add(targetSt.id);
+            }
+          }
+        }
+      }
+
+      if (updatedStudentIds.size > 0) {
+        triggerSave(true);
+        switchTab("ekskul");
+        showToast(`Berhasil memperbarui data Hafalan, BQL, Ekskul & Catatan untuk ${updatedStudentIds.size} siswa!`);
+      } else {
+        showToast("Tidak ada data yang cocok untuk diimpor. Pastikan menggunakan template Word terbaru.", "warn");
+      }
+    }
+
+    function importHafalanFromWord(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const fileName = file.name.toLowerCase();
+      if (fileName.endsWith(".docx")) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          try {
+            if (typeof mammoth === "undefined") {
+              showToast("Library pembaca .docx belum termuat. Pastikan koneksi internet aktif atau simpan sebagai .doc.", "err");
+              return;
+            }
+            mammoth.convertToHtml({ arrayBuffer: e.target.result })
+              .then(result => processImportedHafalanHTML(result.value))
+              .catch(err => {
+                console.error(err);
+                showToast("Gagal membaca file .docx. Pastikan format tabel sesuai template.", "err");
+              });
+          } catch (err) {
+            console.error(err);
+            showToast("Gagal memproses file .docx.", "err");
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      } else {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          try {
+            processImportedHafalanHTML(e.target.result);
           } catch (err) {
             console.error(err);
             showToast("Gagal membaca file Word. Pastikan format file sesuai template.", "err");
