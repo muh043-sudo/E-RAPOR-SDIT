@@ -2334,7 +2334,30 @@
               <h3 class="card-title">Daftar Mata Pelajaran &amp; Tujuan Pembelajaran (TP)</h3>
               <p class="card-desc">Mendukung pengelompokan sub-mapel (seperti Pendidikan Agama Islam: 1. Aqidah, 2. Akhlaq Fiqih, 3. Siroh/PSI) maupun mata pelajaran reguler.</p>
             </div>
-            <button type="button" class="btn btn-primary" onclick="addSubject()">+ Tambah Mata Pelajaran</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="downloadTPWordTemplate()">⬇ Unduh Template TP (Word)</button>
+              <button type="button" class="btn btn-primary" onclick="addSubject()">+ Tambah Mata Pelajaran</button>
+            </div>
+          </div>
+
+          <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:12px 14px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div style="flex:1;min-width:240px;">
+              <div style="font-size:12.5px;font-weight:800;color:#065f46;">📥 Import Tujuan Pembelajaran (TP) dari File Word (.doc / .docx)</div>
+              <div style="font-size:11.5px;color:#047857;margin-top:2px;">Pilih mata pelajaran tujuan terlebih dahulu, tentukan mode (Ganti semua TP atau Tambahkan ke TP yang ada), lalu unggah file Word.</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <select id="tp-import-target-sub" style="width:auto;min-width:230px;font-weight:700;border-color:#10b981;">
+                ${state.subjects.map((s, i) => `<option value="${s.id}">${i + 1}. ${esc(s.name)}</option>`).join("")}
+              </select>
+              <select id="tp-import-mode" style="width:auto;min-width:165px;border-color:#10b981;">
+                <option value="replace">Ganti TP Mapel Ini</option>
+                <option value="append">Tambahkan ke TP Ada</option>
+              </select>
+              <label class="btn btn-sky btn-sm" style="cursor:pointer;padding:7px 12px;">
+                ⬆ Unggah Template TP
+                <input type="file" accept=".doc,.docx" style="display:none;" onchange="importTPFromWord(event)" />
+              </label>
+            </div>
           </div>
 
           <div class="grid-2">
@@ -4078,6 +4101,195 @@
         reader.onload = function(e) {
           try {
             processImportedTableHTML(e.target.result);
+          } catch (err) {
+            console.error(err);
+            showToast("Gagal membaca file Word. Pastikan format file sesuai template.", "err");
+          }
+        };
+        reader.readAsText(file, "UTF-8");
+      }
+      event.target.value = "";
+    }
+
+    function downloadTPWordTemplate() {
+      const targetSelect = document.getElementById("tp-import-target-sub");
+      const selectedSub = state.subjects.find(s => s.id === (targetSelect ? targetSelect.value : ""));
+      const mapelLabel = selectedSub ? selectedSub.name : "Pendidikan Agama Islam (Aqidah)";
+
+      const htmlContent = `
+        <html xmlns:o='urn:schemas-microsoft-com:office:office'
+              xmlns:w='urn:schemas-microsoft-com:office:word'
+              xmlns='http://www.w3.org/TR/REC-html40'>
+        <head>
+          <meta charset='utf-8'>
+          <title>Template Import TP</title>
+          <style>
+            body { font-family: Arial, sans-serif; font-size: 11pt; }
+            h2 { color: #065f46; margin-bottom: 4px; }
+            p { color: #475569; font-size: 9.5pt; margin-top: 0; }
+            table { border-collapse: collapse; width: 100%; margin-top: 12px; }
+            th { background-color: #065f46; color: #ffffff; font-weight: bold; padding: 8px; border: 1px solid #000000; text-align: center; }
+            td { padding: 7px 8px; border: 1px solid #000000; }
+          </style>
+        </head>
+        <body>
+          <h2>TEMPLATE TUJUAN PEMBELAJARAN (TP) — SDIT ASY-SYAFI'I</h2>
+          <p><strong>Mata Pelajaran Referensi:</strong> ${esc(mapelLabel)}</p>
+          <p>Petunjuk: Isi deskripsi Tujuan Pembelajaran (TP) pada kolom <strong>Deskripsi Tujuan Pembelajaran (TP)</strong> di bawah ini, simpan file (.doc atau .docx), lalu pilih mata pelajaran tujuan di aplikasi e-Rapor sebelum mengunggah file ini.</p>
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 60px;">No</th>
+                <th style="width: 110px;">Kode TP</th>
+                <th>Deskripsi Tujuan Pembelajaran (TP)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td align="center">1</td>
+                <td align="center">TP 1</td>
+                <td>Memahami makna dan hikmah beriman kepada sifat-sifat wajib Allah SWT serta meneladani Asmaul Husna dalam kehidupan sehari-hari</td>
+              </tr>
+              <tr>
+                <td align="center">2</td>
+                <td align="center">TP 2</td>
+                <td>Menunjukkan perilaku jujur, amanah, dan berakhlak mulia sebagai wujud pengamalan nilai-nilai aqidah Islam</td>
+              </tr>
+              <tr>
+                <td align="center">3</td>
+                <td align="center">TP 3</td>
+                <td>Menghindari sifat tercela serta membiasakan dzikir dan doa dalam aktivitas sehari-hari</td>
+              </tr>
+            </tbody>
+          </table>
+        </body>
+        </html>
+      `;
+
+      const safeName = (selectedSub ? selectedSub.short : "Mapel").replace(/[^a-zA-Z0-9_-]/g, "_");
+      const blob = new Blob(["\uFEFF", htmlContent], { type: "application/msword;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", `Template_TP_${safeName}_SDIT.doc`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast(`Template TP Word (${mapelLabel}) berhasil diunduh.`);
+    }
+
+    function processImportedTPHTML(htmlString, targetSubId, mode) {
+      const sub = state.subjects.find(s => s.id === targetSubId);
+      if (!sub) {
+        showToast("Mata pelajaran tujuan tidak ditemukan.", "err");
+        return;
+      }
+
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(htmlString, "text/html");
+      const rows = doc.querySelectorAll("table tr");
+      const extractedTPs = [];
+
+      if (rows && rows.length >= 2) {
+        for (let i = 1; i < rows.length; i++) {
+          const cells = rows[i].querySelectorAll("td, th");
+          if (!cells.length) continue;
+
+          let tpText = "";
+          if (cells.length >= 3) {
+            tpText = (cells[2].textContent || "").trim();
+          } else if (cells.length === 2) {
+            const c0 = (cells[0].textContent || "").trim();
+            const c1 = (cells[1].textContent || "").trim();
+            tpText = (/^(\d+|tp\s*\d+)$/i.test(c0) && c1) ? c1 : (c1.length >= c0.length ? c1 : c0);
+          } else {
+            tpText = (cells[0].textContent || "").trim();
+          }
+
+          tpText = tpText.replace(/\s+/g, " ").trim();
+          if (tpText && !/^(deskripsi tujuan pembelajaran|tujuan pembelajaran|kode tp|no)$/i.test(tpText)) {
+            extractedTPs.push(tpText);
+          }
+        }
+      } else {
+        // Fallback: baca paragraf/daftar jika pengguna tidak memakai tabel
+        const paragraphs = doc.querySelectorAll("p, li");
+        paragraphs.forEach(p => {
+          let txt = (p.textContent || "").replace(/\s+/g, " ").trim();
+          txt = txt.replace(/^(tp\s*\d+\s*[:.-]?\s*|\d+\.\s*)/i, "").trim();
+          if (
+            txt &&
+            txt.length >= 10 &&
+            !/^template tujuan pembelajaran/i.test(txt) &&
+            !/^mata pelajaran referensi/i.test(txt) &&
+            !/^petunjuk:/i.test(txt)
+          ) {
+            extractedTPs.push(txt);
+          }
+        });
+      }
+
+      if (extractedTPs.length === 0) {
+        showToast("Tidak ada Tujuan Pembelajaran (TP) yang valid ditemukan dalam file Word.", "warn");
+        return;
+      }
+
+      if (mode === "append") {
+        sub.tps = [...sub.tps, ...extractedTPs];
+      } else {
+        sub.tps = extractedTPs;
+      }
+
+      state.students.forEach(st => ensureGradeRec(st.id, sub.id));
+      triggerSave(true);
+      switchTab("mapel");
+      const restoreSel = document.getElementById("tp-import-target-sub");
+      if (restoreSel) restoreSel.value = sub.id;
+      showToast(`Berhasil mengimpor ${extractedTPs.length} TP ke mapel "${sub.name}"!`);
+    }
+
+    function importTPFromWord(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const targetSelect = document.getElementById("tp-import-target-sub");
+      const modeSelect = document.getElementById("tp-import-mode");
+      const targetSubId = targetSelect ? targetSelect.value : (state.subjects[0]?.id || "");
+      const mode = modeSelect ? modeSelect.value : "replace";
+
+      if (!targetSubId) {
+        showToast("Silakan pilih mata pelajaran tujuan terlebih dahulu.", "warn");
+        event.target.value = "";
+        return;
+      }
+
+      const fileName = file.name.toLowerCase();
+      if (fileName.endsWith(".docx")) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          try {
+            if (typeof mammoth === "undefined") {
+              showToast("Library pembaca .docx belum termuat. Pastikan koneksi internet aktif atau simpan sebagai .doc.", "err");
+              return;
+            }
+            mammoth.convertToHtml({ arrayBuffer: e.target.result })
+              .then(result => processImportedTPHTML(result.value, targetSubId, mode))
+              .catch(err => {
+                console.error(err);
+                showToast("Gagal membaca file .docx. Pastikan format tabel sesuai template.", "err");
+              });
+          } catch (err) {
+            console.error(err);
+            showToast("Gagal memproses file .docx.", "err");
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      } else {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          try {
+            processImportedTPHTML(e.target.result, targetSubId, mode);
           } catch (err) {
             console.error(err);
             showToast("Gagal membaca file Word. Pastikan format file sesuai template.", "err");
