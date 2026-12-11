@@ -1040,6 +1040,7 @@
     }
 
   </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
 </head>
 <body>
 
@@ -1275,10 +1276,10 @@
               <p class="card-desc">Kelola biodata siswa, NIS/NISN, nama orang tua, serta kehadiran (Sakit, Izin, Tanpa Keterangan).</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-              <button type="button" class="btn btn-outline btn-sm" onclick="downloadStudentTemplate()">⬇ Unduh Template CSV</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="downloadStudentWordTemplate()">⬇ Unduh Template Word</button>
               <label class="btn btn-sky btn-sm" style="cursor:pointer;">
-                ⬆ Import Siswa (CSV)
-                <input type="file" accept=".csv" style="display:none;" onchange="importStudentsFromCSV(event)" />
+                ⬆ Import Siswa (Word)
+                <input type="file" accept=".doc,.docx" style="display:none;" onchange="importStudentsFromWord(event)" />
               </label>
               <button type="button" class="btn btn-primary btn-sm" onclick="addStudent()">+ Tambah Siswa</button>
             </div>
@@ -2244,10 +2245,10 @@
               <p class="card-desc">Kelola biodata siswa, NIS/NISN, nama orang tua, serta kehadiran (Sakit, Izin, Tanpa Keterangan).</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-              <button type="button" class="btn btn-outline btn-sm" onclick="downloadStudentTemplate()">⬇ Unduh Template CSV</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="downloadStudentWordTemplate()">⬇ Unduh Template Word</button>
               <label class="btn btn-sky btn-sm" style="cursor:pointer;">
-                ⬆ Import Siswa (CSV)
-                <input type="file" accept=".csv" style="display:none;" onchange="importStudentsFromCSV(event)" />
+                ⬆ Import Siswa (Word)
+                <input type="file" accept=".doc,.docx" style="display:none;" onchange="importStudentsFromWord(event)" />
               </label>
               <button type="button" class="btn btn-primary btn-sm" onclick="addStudent()">+ Tambah Siswa</button>
             </div>
@@ -3748,125 +3749,173 @@
       showToast("Logo dikembalikan ke emblem SDIT ASY-SYAFI'I.");
     }
 
-    function downloadStudentTemplate() {
-      const headers = [
-        "Nama Peserta Didik",
-        "NIS / NISN",
-        "Jenis Kelamin (Laki-laki/Perempuan)",
-        "Nama Orang Tua / Wali",
-        "Sakit",
-        "Izin",
-        "Alpa"
-      ];
-      const sampleRows = [
-        ["Ahmad Zaki Mubarak", "0164829108", "Laki-laki", "Bpk. Ridwan", "0", "0", "0"],
-        ["Siti Fatimah Az-Zahra", "0164829109", "Perempuan", "Ibu Khadijah", "1", "0", "0"]
-      ];
-      const sep = ";";
-      const csvContent = "\uFEFF" + [
-        headers.join(sep),
-        ...sampleRows.map(r => r.join(sep))
-      ].join("\n");
+    function downloadStudentWordTemplate() {
+      const htmlContent = `
+        <html xmlns:o='urn:schemas-microsoft-com:office:office'
+              xmlns:w='urn:schemas-microsoft-com:office:word'
+              xmlns='http://www.w3.org/TR/REC-html40'>
+        <head>
+          <meta charset='utf-8'>
+          <title>Template Import Siswa</title>
+          <style>
+            body { font-family: Arial, sans-serif; font-size: 11pt; }
+            h2 { color: #065f46; margin-bottom: 4px; }
+            p { color: #475569; font-size: 9.5pt; margin-top: 0; }
+            table { border-collapse: collapse; width: 100%; margin-top: 12px; }
+            th { background-color: #065f46; color: #ffffff; font-weight: bold; padding: 8px; border: 1px solid #000000; text-align: center; }
+            td { padding: 7px 8px; border: 1px solid #000000; }
+          </style>
+        </head>
+        <body>
+          <h2>TEMPLATE DATA PESERTA DIDIK — SDIT ASY-SYAFI'I</h2>
+          <p>Petunjuk: Isi atau tambahkan baris pada tabel di bawah ini, lalu simpan file (.doc atau .docx) dan unggah kembali ke aplikasi e-Rapor.</p>
+          <table>
+            <thead>
+              <tr>
+                <th>No</th>
+                <th>Nama Peserta Didik</th>
+                <th>NIS / NISN</th>
+                <th>Jenis Kelamin (Laki-laki/Perempuan)</th>
+                <th>Nama Orang Tua / Wali</th>
+                <th>Sakit</th>
+                <th>Izin</th>
+                <th>Alpa</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td align="center">1</td>
+                <td>Ahmad Zaki Mubarak</td>
+                <td>0164829108</td>
+                <td>Laki-laki</td>
+                <td>Bpk. Ridwan</td>
+                <td align="center">0</td>
+                <td align="center">0</td>
+                <td align="center">0</td>
+              </tr>
+              <tr>
+                <td align="center">2</td>
+                <td>Siti Fatimah Az-Zahra</td>
+                <td>0164829109</td>
+                <td>Perempuan</td>
+                <td>Ibu Khadijah</td>
+                <td align="center">1</td>
+                <td align="center">0</td>
+                <td align="center">0</td>
+              </tr>
+            </tbody>
+          </table>
+        </body>
+        </html>
+      `;
 
-      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const blob = new Blob(["\uFEFF", htmlContent], { type: "application/msword;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.setAttribute("download", "Template_Import_Siswa_SDIT.csv");
+      link.setAttribute("download", "Template_Import_Siswa_SDIT.doc");
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-      showToast("Template CSV berhasil diunduh. Isi data di Excel lalu simpan sebagai CSV.");
+      showToast("Template Word berhasil diunduh. Silakan isi tabel di Microsoft Word.");
     }
 
-    function parseCSVLine(line, delimiter) {
-      const result = [];
-      let current = "";
-      let inQuotes = false;
-      for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (ch === '"') {
-          if (inQuotes && line[i + 1] === '"') {
-            current += '"';
-            i++;
-          } else {
-            inQuotes = !inQuotes;
-          }
-        } else if (ch === delimiter && !inQuotes) {
-          result.push(current.trim());
-          current = "";
-        } else {
-          current += ch;
-        }
+    function processImportedTableHTML(htmlString) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(htmlString, "text/html");
+      const rows = doc.querySelectorAll("table tr");
+      if (!rows || rows.length < 2) {
+        showToast("Tabel tidak ditemukan atau file kosong.", "err");
+        return;
       }
-      result.push(current.trim());
-      return result;
+
+      let addedCount = 0;
+      for (let i = 1; i < rows.length; i++) {
+        const cells = rows[i].querySelectorAll("td, th");
+        if (cells.length < 2) continue;
+
+        const hasNoCol = cells.length >= 8 || /^\d+$/.test(cells[0].textContent.trim());
+        const offset = hasNoCol ? 1 : 0;
+
+        const name = (cells[offset]?.textContent || "").trim();
+        if (!name) continue;
+
+        const nisn = (cells[offset + 1]?.textContent || "").trim();
+        const rawJk = (cells[offset + 2]?.textContent || "").trim().toLowerCase();
+        const jk = (rawJk === "p" || rawJk === "perempuan" || rawJk === "pr") ? "Perempuan" : "Laki-laki";
+        const ortu = (cells[offset + 3]?.textContent || "").trim();
+        const sakit = Math.max(0, parseInt(cells[offset + 4]?.textContent.trim(), 10) || 0);
+        const izin = Math.max(0, parseInt(cells[offset + 5]?.textContent.trim(), 10) || 0);
+        const alpa = Math.max(0, parseInt(cells[offset + 6]?.textContent.trim(), 10) || 0);
+
+        const id = "st_" + Date.now() + "_" + i + "_" + Math.random().toString(36).slice(2, 5);
+        state.students.push({
+          id,
+          name,
+          nisn,
+          jk,
+          ortu,
+          sakit,
+          izin,
+          alpa,
+          catatanWali: "Terus semangat dalam belajar, menjaga ibadah, dan mengulang materi di rumah."
+        });
+        state.subjects.forEach(sub => ensureGradeRec(id, sub.id));
+        ensureHafalanRec(id);
+        state.studentEkskul[id] = [
+          { id: "ek_" + Date.now() + "_" + i, name: "Pramuka", predikat: "Baik", ket: "Mengikuti kegiatan kepramukaan dengan antusias." }
+        ];
+        addedCount++;
+      }
+
+      if (addedCount > 0) {
+        triggerSave(true);
+        switchTab("sekolah");
+        showToast(`Berhasil menambahkan ${addedCount} siswa dari file Word!`);
+      } else {
+        showToast("Tidak ada data siswa valid yang ditemukan dalam tabel Word.", "warn");
+      }
     }
 
-    function importStudentsFromCSV(event) {
+    function importStudentsFromWord(event) {
       const file = event.target.files[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function(e) {
-        try {
-          const text = e.target.result;
-          const lines = text.split(/\r?\n/).filter(line => line.trim() !== "");
-          if (lines.length < 2) {
-            showToast("File kosong atau hanya berisi header kolom.", "err");
-            event.target.value = "";
-            return;
+
+      const fileName = file.name.toLowerCase();
+      if (fileName.endsWith(".docx")) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          try {
+            if (typeof mammoth === "undefined") {
+              showToast("Library pembaca .docx belum termuat. Pastikan koneksi internet aktif atau simpan sebagai .doc.", "err");
+              return;
+            }
+            mammoth.convertToHtml({ arrayBuffer: e.target.result })
+              .then(result => processImportedTableHTML(result.value))
+              .catch(err => {
+                console.error(err);
+                showToast("Gagal membaca file .docx. Pastikan format tabel sesuai template.", "err");
+              });
+          } catch (err) {
+            console.error(err);
+            showToast("Gagal memproses file .docx.", "err");
           }
-          const delimiter = lines[0].includes(";") ? ";" : ",";
-          let addedCount = 0;
-
-          for (let i = 1; i < lines.length; i++) {
-            const cols = parseCSVLine(lines[i], delimiter);
-            const name = (cols[0] || "").trim();
-            if (!name) continue;
-
-            const nisn = (cols[1] || "").trim();
-            const rawJk = (cols[2] || "").trim().toLowerCase();
-            const jk = (rawJk === "p" || rawJk === "perempuan" || rawJk === "pr") ? "Perempuan" : "Laki-laki";
-            const ortu = (cols[3] || "").trim();
-            const sakit = Math.max(0, parseInt(cols[4], 10) || 0);
-            const izin = Math.max(0, parseInt(cols[5], 10) || 0);
-            const alpa = Math.max(0, parseInt(cols[6], 10) || 0);
-
-            const id = "st_" + Date.now() + "_" + i + "_" + Math.random().toString(36).slice(2, 5);
-            state.students.push({
-              id,
-              name,
-              nisn,
-              jk,
-              ortu,
-              sakit,
-              izin,
-              alpa,
-              catatanWali: "Terus semangat dalam belajar, menjaga ibadah, dan mengulang materi di rumah."
-            });
-            state.subjects.forEach(sub => ensureGradeRec(id, sub.id));
-            ensureHafalanRec(id);
-            state.studentEkskul[id] = [
-              { id: "ek_" + Date.now() + "_" + i, name: "Pramuka", predikat: "Baik", ket: "Mengikuti kegiatan kepramukaan dengan antusias." }
-            ];
-            addedCount++;
+        };
+        reader.readAsArrayBuffer(file);
+      } else {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          try {
+            processImportedTableHTML(e.target.result);
+          } catch (err) {
+            console.error(err);
+            showToast("Gagal membaca file Word. Pastikan format file sesuai template.", "err");
           }
-
-          if (addedCount > 0) {
-            triggerSave(true);
-            switchTab("sekolah");
-            showToast(`Berhasil menambahkan ${addedCount} siswa dari file template!`);
-          } else {
-            showToast("Tidak ada data siswa valid yang ditemukan dalam file.", "warn");
-          }
-        } catch (err) {
-          console.error(err);
-          showToast("Gagal membaca file CSV. Pastikan format file sesuai template.", "err");
-        }
-        event.target.value = "";
-      };
-      reader.readAsText(file, "UTF-8");
+        };
+        reader.readAsText(file, "UTF-8");
+      }
+      event.target.value = "";
     }
 
     function addStudent() {
