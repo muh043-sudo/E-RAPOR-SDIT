@@ -1038,6 +1038,28 @@
       color: #94a3b8;
     }
 
+  
+    /* ==================== MULTI GURU / KELOLA AKUN ==================== */
+    .side-user-box { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 9px; padding: 8px 10px; color: #f1f5f9; }
+    .su-name { font-size: 12.5px; font-weight: 800; }
+    .su-meta { font-size: 10.5px; color: #94a3b8; margin-top: 1px; }
+    .su-view { margin-top: 7px; padding-top: 7px; border-top: 1px dashed rgba(255,255,255,0.2); font-size: 11px; color: #fde68a; }
+    .su-view button { display: block; margin-top: 5px; width: 100%; padding: 5px; border-radius: 7px; border: 1px solid rgba(253,230,138,0.4); background: rgba(253,230,138,0.12); color: #fde68a; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .acc-table-wrap { overflow-x: auto; margin: 14px 0; border: 1px solid #e2e8f0; border-radius: 10px; }
+    .acc-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .acc-table th { background: #f1f5f9; text-align: left; padding: 8px 10px; font-weight: 700; color: #334155; white-space: nowrap; }
+    .acc-table td { padding: 8px 10px; border-top: 1px solid #e2e8f0; color: #0f172a; vertical-align: middle; }
+    .role-chip { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; background: #e0f2fe; color: #075985; }
+    .role-chip.admin { background: #fef3c7; color: #92400e; }
+    .acc-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+    .acc-actions button { padding: 4px 9px; border-radius: 7px; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; font-size: 11px; font-weight: 600; cursor: pointer; }
+    .acc-actions button:hover { background: #f1f5f9; }
+    .acc-actions button.del { color: #dc2626; border-color: #fecaca; }
+    .acc-form-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; }
+    .acc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+    .acc-err { display: none; background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; font-size: 12px; padding: 8px 10px; border-radius: 8px; margin-bottom: 12px; }
+    .show-pass { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: #475569; margin: -4px 0 12px; cursor: pointer; }
+    @media (max-width: 600px) { .acc-grid { grid-template-columns: 1fr; } }
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
 </head>
@@ -1144,6 +1166,7 @@
       </div>
 
       <div class="sidebar-footer">
+        <div id="side-user-box" class="side-user-box" style="display:none;"></div>
         <div class="backup-grid">
           <button type="button" class="btn-side" onclick="exportJSON()">⬇ Export JSON</button>
           <label class="btn-side">
@@ -1154,7 +1177,7 @@
           <button type="button" class="btn-side" onclick="askResetDefault()">↺ Reset Default</button>
           <button type="button" class="btn-side danger" onclick="askClearStudents()">✕ Kosongkan</button>
         </div>
-                <button type="button" class="btn-side danger" style="width:100%;margin-bottom:8px;justify-content:center;" onclick="handleLogout()">⎋ Keluar (Logout)</button>
+        <button type="button" class="btn-side danger" style="width:100%;margin-bottom:8px;justify-content:center;" onclick="handleLogout()">⎋ Keluar (Logout)</button>
         <div class="status-bar">
           <span><i class="dot-live"></i>Auto-Save (250ms)</span>
           <span id="save-clock">16.59.32</span>
@@ -1424,7 +1447,19 @@
       </svg>
     `);
 
-    const STORAGE_KEY = "erapor_sdit_asysyafii_v16";
+    const STORAGE_KEY_BASE = "erapor_sdit_asysyafii_v16";   // kunci lama (1 pengguna) — dipakai untuk migrasi
+    const AUTH_SESSION_KEY = "erapor_sd_asysyafii_auth_v1";
+    const AUTH_USERS_KEY = "erapor_sd_asysyafii_users_v1";          // lama: password polos (dimigrasi lalu dihapus)
+    const AUTH_ACCOUNTS_KEY = "erapor_sd_asysyafii_accounts_v2";    // baru: akun multi-guru, password ter-hash
+    const AUTH_CURRENT_ID_KEY = "erapor_sd_asysyafii_current_id_v2";
+    const AUTH_WORKSPACE_KEY = "erapor_sd_asysyafii_workspace_v2";  // data guru yang sedang dibuka
+
+    // Setiap guru punya "ruang data" sendiri di localStorage
+    function workspaceKey(id) { return STORAGE_KEY_BASE + "__ws_" + id; }
+    function activeStorageKey() {
+      const ws = sessionStorage.getItem(AUTH_WORKSPACE_KEY);
+      return ws ? workspaceKey(ws) : null;
+    }
 
     // =========================================================================
     // 2. DATA DEFAULT LENGKAP SESUAI SPESIFIKASI & PDF SDIT ASY-SYAFI'I
@@ -1900,7 +1935,8 @@
 
     function loadState() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const key = activeStorageKey();
+        const raw = key ? localStorage.getItem(key) : null;
         if (raw) {
           const parsed = JSON.parse(raw);
           const def = createDefaultState();
@@ -1930,7 +1966,9 @@
       if (saveTimer) clearTimeout(saveTimer);
       const writeStorage = () => {
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          const key = activeStorageKey();
+          if (!key) return; // belum login: jangan menyimpan apa pun
+          localStorage.setItem(key, JSON.stringify(state));
           const clk = document.getElementById("save-clock");
           if (clk) {
             clk.textContent = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -2150,6 +2188,7 @@
       else if (tab === "rekap") container.innerHTML = renderTabRekap();
       else if (tab === "dashboard") container.innerHTML = renderTabDashboard();
       else if (tab === "cetak") container.innerHTML = renderTabCetak();
+      if (tab === "sekolah" && typeof initAccountSection === "function") initAccountSection();
 
       toggleSidebar(false);
     }
@@ -2316,6 +2355,8 @@
           </div>
         </div>
       
+        ${renderAccountSection()}
+
         <div class="no-print" style="margin-top:14px;display:flex;justify-content:flex-end;">
           <button type="button" class="btn btn-primary" style="padding:9px 18px;font-size:13px;" onclick="manualSaveAll('Tab 1: Data Sekolah & Siswa')">💾 Simpan Perubahan</button>
         </div>
@@ -5035,7 +5076,8 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `Backup_Rapor_SDIT_AsySyafii_${new Date().toISOString().slice(0, 10)}.json`;
+      const wsAcc = (typeof workspaceAccount === "function") ? workspaceAccount() : null;
+      a.download = `Backup_Rapor_SDIT_AsySyafii_${wsAcc ? wsAcc.user + "_" : ""}${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
       showToast("File backup JSON berhasil diunduh.");
@@ -5100,51 +5142,578 @@
     // =========================================================================
     // 16. SISTEM LOGIN & INISIALISASI APLIKASI
     // =========================================================================
-    const AUTH_SESSION_KEY = "erapor_sd_asysyafii_auth_v1";
+    // ---- SHA-256 (JS murni, sinkron; berjalan juga saat file dibuka langsung dari folder) ----
+    const _SHA_PRIMES = (() => { const p = []; for (let c = 2; p.length < 64; c++) { if (p.every(x => c % x)) p.push(c); } return p; })();
+    const _SHA_K = _SHA_PRIMES.map(p => Math.floor((Math.cbrt(p) % 1) * 4294967296));
+    const _SHA_H0 = _SHA_PRIMES.slice(0, 8).map(p => Math.floor((Math.sqrt(p) % 1) * 4294967296));
+    function sha256Hex(str) {
+      const rr = (n, x) => (x >>> n) | (x << (32 - n));
+      const bytes = new TextEncoder().encode(str);
+      const l = bytes.length;
+      const total = ((l + 9 + 63) >> 6) << 6;
+      const buf = new Uint8Array(total);
+      buf.set(bytes);
+      buf[l] = 0x80;
+      const dv = new DataView(buf.buffer);
+      dv.setUint32(total - 8, Math.floor((l * 8) / 4294967296));
+      dv.setUint32(total - 4, (l * 8) >>> 0);
+      const H = _SHA_H0.slice();
+      const w = new Uint32Array(64);
+      for (let off = 0; off < total; off += 64) {
+        for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+        for (let i = 16; i < 64; i++) {
+          const s0 = rr(7, w[i - 15]) ^ rr(18, w[i - 15]) ^ (w[i - 15] >>> 3);
+          const s1 = rr(17, w[i - 2]) ^ rr(19, w[i - 2]) ^ (w[i - 2] >>> 10);
+          w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+        }
+        let [a, b, c, d, e, f, g, h] = H;
+        for (let i = 0; i < 64; i++) {
+          const S1 = rr(6, e) ^ rr(11, e) ^ rr(25, e);
+          const ch = (e & f) ^ (~e & g);
+          const t1 = (h + S1 + ch + _SHA_K[i] + w[i]) >>> 0;
+          const S0 = rr(2, a) ^ rr(13, a) ^ rr(22, a);
+          const maj = (a & b) ^ (a & c) ^ (b & c);
+          const t2 = (S0 + maj) >>> 0;
+          h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+        }
+        H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+        H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+      }
+      return H.map(x => x.toString(16).padStart(8, "0")).join("");
+    }
 
-    const VALID_USERS = [
+    function randomSalt() {
+      const arr = new Uint8Array(16);
+      (window.crypto || window.msCrypto).getRandomValues(arr);
+      return Array.from(arr, b => b.toString(16).padStart(2, "0")).join("");
+    }
+    function hashPass(pass, salt) {
+      let h = sha256Hex(salt + ":" + pass);
+      for (let i = 0; i < 1500; i++) h = sha256Hex(h + salt);
+      return h;
+    }
+    function newAccountId() { return "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+    function makeAccount({ id, user, name, role, pass }) {
+      const salt = randomSalt();
+      return { id: id || newAccountId(), user, name, role, salt, hash: hashPass(pass, salt) };
+    }
+    function verifyPass(acc, pass) { return !!acc && acc.hash === hashPass(pass, acc.salt); }
+
+    // Akun bawaan (hanya dipakai saat pertama kali dipakai). SEGERA diganti setelah login pertama!
+    const DEFAULT_USERS = [
       { user: "admin", pass: "sdit123", name: "Operator Sekolah" },
       { user: "walikelas", pass: "guru123", name: "Wali Kelas IV" }
     ];
+    const USERNAME_RE = /^\S{3,}$/;
+
+    function getAccounts() {
+      try {
+        const raw = localStorage.getItem(AUTH_ACCOUNTS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) {}
+      return migrateAccounts();
+    }
+    function saveAccounts(accs) { localStorage.setItem(AUTH_ACCOUNTS_KEY, JSON.stringify(accs)); }
+
+    // Migrasi dari versi 1 pengguna: akun lama -> akun ter-hash; data lama -> akun guru pertama
+    function migrateAccounts() {
+      let legacy = null;
+      try {
+        const raw = localStorage.getItem(AUTH_USERS_KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (Array.isArray(p) && p.length > 0) legacy = p;
+        }
+      } catch (e) {}
+      if (!legacy) legacy = DEFAULT_USERS;
+      const accs = legacy.map((u, i) => makeAccount({
+        id: i === 0 ? "u_admin" : "u_guru" + i,
+        user: u.user, name: u.name || u.user,
+        role: i === 0 ? "admin" : "guru", pass: u.pass
+      }));
+      saveAccounts(accs);
+      try { localStorage.removeItem(AUTH_USERS_KEY); } catch (e) {} // hapus password polos
+      const legacyData = localStorage.getItem(STORAGE_KEY_BASE);
+      if (legacyData) {
+        const target = accs.find(a => a.role === "guru") || accs[0];
+        if (!localStorage.getItem(workspaceKey(target.id))) localStorage.setItem(workspaceKey(target.id), legacyData);
+      }
+      return accs;
+    }
+
+    function currentAccount() {
+      const id = sessionStorage.getItem(AUTH_CURRENT_ID_KEY);
+      return getAccounts().find(a => a.id === id) || null;
+    }
+    function workspaceAccount() {
+      const id = sessionStorage.getItem(AUTH_WORKSPACE_KEY);
+      return getAccounts().find(a => a.id === id) || null;
+    }
+    function isAdmin() { const a = currentAccount(); return !!a && a.role === "admin"; }
+
+    function flushSave() {
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+      const key = activeStorageKey();
+      if (key && state) {
+        try { localStorage.setItem(key, JSON.stringify(state)); } catch (e) {}
+      }
+    }
+
+    // Data rapor kosong untuk guru baru (identitas sekolah disalin dari admin)
+    function createBlankTeacherState(teacherName, baseSchool) {
+      const fresh = createDefaultState();
+      if (baseSchool) {
+        ["name", "npsn", "address", "fase", "semester", "tahunAjaran", "kktp", "tempatCetak", "tanggalRapor",
+         "kepalaSekolah", "nipKepalaType", "nipKepala", "logo"].forEach(k => {
+          if (baseSchool[k] !== undefined) fresh.school[k] = baseSchool[k];
+        });
+      }
+      fresh.school.kelas = "Kelas ... (isi di menu Data Sekolah)";
+      fresh.school.waliKelas = teacherName || "";
+      fresh.school.nipWali = "";
+      fresh.students = [{
+        id: "st_empty_1", name: "Peserta Didik 1", nisn: "0160000001", jk: "Laki-laki",
+        ortu: "Nama Orang Tua", sakit: 0, izin: 0, alpa: 0, catatanWali: "Terus semangat dalam belajar."
+      }];
+      fresh.grades = { st_empty_1: {} };
+      fresh.subjects.forEach(s => {
+        fresh.grades.st_empty_1[s.id] = { formatif: 0, sumatif: 0, sas: 0, tpAchieved: s.tps.map(() => true), manualDesc: "" };
+      });
+      fresh.studentEkskul = { st_empty_1: [] };
+      fresh.hafalan = {};
+      return fresh;
+    }
+
+    // Buka data milik satu guru (dipakai saat login & saat admin membuka data guru lain)
+    function enterWorkspace(id) {
+      flushSave();
+      sessionStorage.setItem(AUTH_WORKSPACE_KEY, id);
+      const key = workspaceKey(id);
+      if (!localStorage.getItem(key)) {
+        const acc = getAccounts().find(a => a.id === id);
+        state = createBlankTeacherState(acc ? acc.name : "");
+        localStorage.setItem(key, JSON.stringify(state));
+      } else {
+        state = loadState();
+      }
+      activeTab = "sekolah";
+      nilaiViewMode = "bySubject";
+      printScope = "single";
+      activeSubjectId = state.subjects[0]?.id || "";
+      activeStudentId = state.students[0]?.id || "";
+      updateSessionUI();
+      updateHeaderBadges();
+      switchTab("sekolah");
+    }
+
+    function updateSessionUI() {
+      const acc = currentAccount();
+      const ws = workspaceAccount();
+      const box = document.getElementById("side-user-box");
+      const btnMg = document.getElementById("btn-manage-accounts");
+      if (!acc || !box) return;
+      if (btnMg) btnMg.style.display = acc.role === "admin" ? "" : "none";
+      const viewing = ws && ws.id !== acc.id;
+      box.innerHTML =
+        `<div class="su-name">${esc(acc.name)}</div>` +
+        `<div class="su-meta">@${esc(acc.user)} • ${acc.role === "admin" ? "Admin / Operator" : "Guru"}</div>` +
+        (viewing ? `<div class="su-view">Sedang membuka data: <b>${esc(ws.name)}</b><button type="button" onclick="enterWorkspace('${acc.id}')">← Kembali ke data saya</button></div>` : "");
+      box.style.display = "block";
+    }
 
     function initAuth() {
       const loginScreen = document.getElementById("login-screen");
       const sideLogo = document.getElementById("side-logo-img");
       const loginLogo = document.getElementById("login-logo-preview");
-      if (sideLogo && loginLogo && sideLogo.src) {
-        loginLogo.src = sideLogo.src;
-      }
+      if (sideLogo && loginLogo && sideLogo.src) loginLogo.src = sideLogo.src;
 
-      const isLoggedIn = sessionStorage.getItem(AUTH_SESSION_KEY) === "true";
-      if (isLoggedIn) {
+      const acc = sessionStorage.getItem(AUTH_SESSION_KEY) === "true" ? currentAccount() : null;
+      if (acc) {
+        if (!sessionStorage.getItem(AUTH_WORKSPACE_KEY)) { enterWorkspace(acc.id); }
         loginScreen.classList.add("hidden");
+        updateSessionUI();
       } else {
+        sessionStorage.removeItem(AUTH_SESSION_KEY);
+        sessionStorage.removeItem(AUTH_CURRENT_ID_KEY);
+        sessionStorage.removeItem(AUTH_WORKSPACE_KEY);
         loginScreen.classList.remove("hidden");
       }
     }
 
+    let loginFails = 0, loginLockUntil = 0;
     function handleLogin(e) {
       e.preventDefault();
+      const errBox = document.getElementById("login-error");
+      const now = Date.now();
+      if (now < loginLockUntil) {
+        errBox.textContent = `Terlalu banyak percobaan. Coba lagi dalam ${Math.ceil((loginLockUntil - now) / 1000)} detik.`;
+        errBox.style.display = "block";
+        return;
+      }
       const u = document.getElementById("login-user").value.trim().toLowerCase();
       const p = document.getElementById("login-pass").value;
-      const errBox = document.getElementById("login-error");
+      const acc = getAccounts().find(a => a.user.toLowerCase() === u);
 
-      const matched = VALID_USERS.find(acc => acc.user.toLowerCase() === u && acc.pass === p);
-      if (matched) {
+      if (acc && verifyPass(acc, p)) {
+        loginFails = 0;
         sessionStorage.setItem(AUTH_SESSION_KEY, "true");
+        sessionStorage.setItem(AUTH_CURRENT_ID_KEY, acc.id);
         errBox.style.display = "none";
+        document.getElementById("login-pass").value = "";
         document.getElementById("login-screen").classList.add("hidden");
-        showToast(`Selamat datang, ${matched.name}!`);
+        enterWorkspace(acc.id);
+        showToast(`Selamat datang, ${acc.name}!`);
       } else {
+        loginFails++;
+        errBox.textContent = "Username atau kata sandi salah!";
+        if (loginFails >= 5) { loginLockUntil = now + 30000; loginFails = 0; errBox.textContent = "Terlalu banyak percobaan gagal. Tunggu 30 detik."; }
         errBox.style.display = "block";
       }
     }
 
+    function togglePassVisibility(ids, show) {
+      ids.forEach(id => { const el = document.getElementById(id); if (el) el.type = show ? "text" : "password"; });
+    }
+    function showAccErr(boxId, msg) {
+      const box = document.getElementById(boxId);
+      box.textContent = msg;
+      box.style.display = "block";
+    }
+
+    // ---- Bagian "Akun Pengguna" di menu Data Sekolah & Siswa ----
+    function renderAccountSection() {
+      const admin = isAdmin();
+      const own = `
+        <h4 style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:4px;">Akun Saya — Ganti Username &amp; Password</h4>
+        <p style="font-size:12px;color:#64748b;margin-bottom:12px;">Kosongkan <b>Password Baru</b> bila hanya ingin mengganti username / nama.</p>
+        <div id="acc-error" class="acc-err"></div>
+        <form id="account-form" onsubmit="handleUpdateAccount(event)" autocomplete="off">
+          <div class="acc-grid">
+            <div class="login-group"><label for="acc-new-name">Nama Lengkap (tampil di aplikasi) *</label>
+              <input type="text" id="acc-new-name" class="login-input" required></div>
+            <div class="login-group"><label for="acc-new-user">Username *</label>
+              <input type="text" id="acc-new-user" class="login-input" placeholder="Minimal 3 karakter, tanpa spasi" required></div>
+            <div class="login-group"><label for="acc-new-pass">Password Baru (opsional)</label>
+              <input type="password" id="acc-new-pass" class="login-input" placeholder="Minimal 6 karakter"></div>
+            <div class="login-group"><label for="acc-confirm-pass">Konfirmasi Password Baru</label>
+              <input type="password" id="acc-confirm-pass" class="login-input" placeholder="Ulangi password baru"></div>
+            <div class="login-group"><label for="acc-old-pass">Password Saat Ini * (untuk konfirmasi)</label>
+              <input type="password" id="acc-old-pass" class="login-input" placeholder="Masukkan password lama" required></div>
+          </div>
+          <label class="show-pass"><input type="checkbox" onchange="togglePassVisibility(['acc-old-pass','acc-new-pass','acc-confirm-pass'], this.checked)"> Tampilkan password</label>
+          <button type="submit" class="btn btn-primary" style="background:#065f46;">Simpan Akun Saya</button>
+        </form>`;
+      const manage = !admin ? "" : `
+        <div style="margin-top:22px;padding-top:18px;border-top:1px dashed #cbd5e1;">
+          <h4 style="font-size:13px;font-weight:800;color:#0f172a;">Kelola Pengguna Guru (khusus Admin / Operator)</h4>
+          <p style="font-size:12px;color:#64748b;margin-top:2px;">Setiap guru memiliki data rapor sendiri (siswa, nilai, hafalan) yang terpisah dari guru lain.</p>
+          <div class="acc-table-wrap">
+            <table class="acc-table">
+              <thead><tr><th>Nama</th><th>Username</th><th>Peran</th><th>Siswa</th><th>Aksi</th></tr></thead>
+              <tbody id="acc-table-body"></tbody>
+            </table>
+          </div>
+          <div class="acc-form-box">
+            <h4 id="mg-title" style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:10px;">Tambah Pengguna Baru</h4>
+            <div id="mg-error" class="acc-err"></div>
+            <form id="manage-form" onsubmit="handleSaveManagedAccount(event)" autocomplete="off">
+              <input type="hidden" id="mg-id">
+              <div class="acc-grid">
+                <div class="login-group"><label for="mg-name">Nama Lengkap Guru *</label>
+                  <input type="text" id="mg-name" class="login-input" placeholder="Contoh: Ahmad Fauzi, S.Pd." required></div>
+                <div class="login-group"><label for="mg-user">Username *</label>
+                  <input type="text" id="mg-user" class="login-input" placeholder="Minimal 3 karakter, tanpa spasi" required></div>
+                <div class="login-group"><label for="mg-pass" id="mg-pass-label">Password Awal *</label>
+                  <input type="text" id="mg-pass" class="login-input" placeholder="Minimal 6 karakter"></div>
+                <div class="login-group"><label for="mg-role">Peran</label>
+                  <select id="mg-role" class="login-input">
+                    <option value="guru">Guru / Wali Kelas</option>
+                    <option value="admin">Admin / Operator</option>
+                  </select></div>
+              </div>
+              <div style="display:flex;gap:8px;justify-content:flex-end;">
+                <button type="button" id="mg-cancel" class="btn btn-outline" style="display:none;" onclick="resetManageForm()">Batal Ubah</button>
+                <button type="submit" id="mg-submit" class="btn btn-primary" style="background:#065f46;">Tambah Pengguna</button>
+              </div>
+            </form>
+          </div>
+          <div style="margin-top:14px;padding-top:12px;border-top:1px dashed #cbd5e1;">
+            <p style="font-size:12px;color:#475569;margin-bottom:8px;"><b>Cadangan seluruh guru</b> — satu file berisi semua akun &amp; data rapor, berguna untuk pindah perangkat atau berjaga-jaga bila data browser terhapus.</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="exportAllData()">⬇ Backup Semua Guru</button>
+              <label class="btn btn-outline btn-sm" style="cursor:pointer;">⬆ Pulihkan Semua Guru
+                <input type="file" accept=".json" style="display:none;" onchange="importAllData(event)">
+              </label>
+            </div>
+          </div>
+        </div>`;
+      return `
+        <div class="card no-print">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">C. Akun Pengguna</h3>
+              <p class="card-desc">Ganti username dan password${admin ? ", serta tambah / kelola akun guru lain" : ""}.</p>
+            </div>
+          </div>
+          ${own}
+          ${manage}
+        </div>`;
+    }
+
+    function initAccountSection() {
+      fillAccountForm();
+      if (document.getElementById("acc-table-body")) { resetManageForm(); renderManageTable(); }
+    }
+
+    function fillAccountForm() {
+      const acc = currentAccount();
+      if (!acc || !document.getElementById("account-form")) return;
+      ["acc-old-pass", "acc-new-pass", "acc-confirm-pass"].forEach(id => { const el = document.getElementById(id); el.value = ""; el.type = "password"; });
+      document.querySelectorAll("#account-form .show-pass input").forEach(c => c.checked = false);
+      document.getElementById("acc-new-name").value = acc.name;
+      document.getElementById("acc-new-user").value = acc.user;
+      document.getElementById("acc-error").style.display = "none";
+    }
+
+    function handleUpdateAccount(e) {
+      e.preventDefault();
+      const oldPass = document.getElementById("acc-old-pass").value;
+      const newName = document.getElementById("acc-new-name").value.trim();
+      const newUser = document.getElementById("acc-new-user").value.trim();
+      const newPass = document.getElementById("acc-new-pass").value;
+      const confirmPass = document.getElementById("acc-confirm-pass").value;
+
+      const accs = getAccounts();
+      const me = currentAccount();
+      const idx = me ? accs.findIndex(a => a.id === me.id) : -1;
+
+      if (idx === -1 || !verifyPass(accs[idx], oldPass)) return showAccErr("acc-error", "Password saat ini tidak sesuai!");
+      if (!newName) return showAccErr("acc-error", "Nama lengkap tidak boleh kosong!");
+      if (!USERNAME_RE.test(newUser)) return showAccErr("acc-error", "Username minimal 3 karakter dan tidak boleh mengandung spasi!");
+      if (accs.some((a, i) => i !== idx && a.user.toLowerCase() === newUser.toLowerCase())) return showAccErr("acc-error", "Username tersebut sudah digunakan akun lain!");
+      if (newPass) {
+        if (newPass.length < 6) return showAccErr("acc-error", "Password baru minimal 6 karakter!");
+        if (newPass !== confirmPass) return showAccErr("acc-error", "Konfirmasi password baru tidak cocok!");
+      }
+
+      accs[idx].name = newName;
+      accs[idx].user = newUser;
+      if (newPass) {
+        accs[idx].salt = randomSalt();
+        accs[idx].hash = hashPass(newPass, accs[idx].salt);
+      }
+      saveAccounts(accs);
+      fillAccountForm();
+      updateSessionUI();
+      showToast(newPass ? "Username & password berhasil diperbarui!" : "Username / nama berhasil diperbarui!");
+    }
+
+    // ---- Kelola akun guru (khusus admin) ----
+    function renderManageTable() {
+      if (!document.getElementById("acc-table-body")) return;
+      const accs = getAccounts();
+      const me = currentAccount();
+      const wsId = sessionStorage.getItem(AUTH_WORKSPACE_KEY);
+      flushSave();
+      const rows = accs.map(a => {
+        let n = 0;
+        try {
+          const raw = localStorage.getItem(workspaceKey(a.id));
+          n = raw ? (JSON.parse(raw).students || []).length : 0;
+        } catch (e) {}
+        const isMe = me && a.id === me.id;
+        const isOpen = a.id === wsId;
+        return `<tr>
+          <td><b>${esc(a.name)}</b>${isMe ? ' <span style="color:#64748b;font-size:11px;">(Anda)</span>' : ""}</td>
+          <td>@${esc(a.user)}</td>
+          <td><span class="role-chip ${a.role === "admin" ? "admin" : ""}">${a.role === "admin" ? "Admin" : "Guru"}</span></td>
+          <td>${n}</td>
+          <td><div class="acc-actions">
+            ${isOpen ? '<span style="font-size:11px;color:#059669;font-weight:700;align-self:center;">● Sedang dibuka</span>' : `<button type="button" onclick="openTeacherData('${a.id}')">Buka Data</button>`}
+            <button type="button" onclick="editManagedAccount('${a.id}')">Ubah / Reset Sandi</button>
+            ${isMe ? "" : `<button type="button" class="del" onclick="deleteManagedAccount('${a.id}')">Hapus</button>`}
+          </div></td>
+        </tr>`;
+      }).join("");
+      document.getElementById("acc-table-body").innerHTML = rows;
+    }
+
+    function resetManageForm() {
+      document.getElementById("mg-id").value = "";
+      document.getElementById("mg-name").value = "";
+      document.getElementById("mg-user").value = "";
+      document.getElementById("mg-pass").value = "";
+      document.getElementById("mg-pass").placeholder = "Minimal 6 karakter";
+      document.getElementById("mg-pass-label").textContent = "Password Awal *";
+      document.getElementById("mg-role").value = "guru";
+      document.getElementById("mg-role").disabled = false;
+      document.getElementById("mg-title").textContent = "Tambah Pengguna Baru";
+      document.getElementById("mg-submit").textContent = "Tambah Pengguna";
+      document.getElementById("mg-cancel").style.display = "none";
+      document.getElementById("mg-error").style.display = "none";
+    }
+
+    function editManagedAccount(id) {
+      const acc = getAccounts().find(a => a.id === id);
+      const me = currentAccount();
+      if (!acc) return;
+      document.getElementById("mg-id").value = acc.id;
+      document.getElementById("mg-name").value = acc.name;
+      document.getElementById("mg-user").value = acc.user;
+      document.getElementById("mg-pass").value = "";
+      document.getElementById("mg-pass").placeholder = "Kosongkan jika tidak diubah";
+      document.getElementById("mg-pass-label").textContent = "Password Baru (reset)";
+      document.getElementById("mg-role").value = acc.role;
+      document.getElementById("mg-role").disabled = !!(me && me.id === acc.id);
+      document.getElementById("mg-title").textContent = `Ubah Akun: ${acc.name}`;
+      document.getElementById("mg-submit").textContent = "Simpan Perubahan";
+      document.getElementById("mg-cancel").style.display = "";
+      document.getElementById("mg-error").style.display = "none";
+      document.getElementById("mg-name").focus();
+      document.getElementById("manage-form").scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    function handleSaveManagedAccount(e) {
+      e.preventDefault();
+      if (!isAdmin()) return;
+      const id = document.getElementById("mg-id").value;
+      const name = document.getElementById("mg-name").value.trim();
+      const user = document.getElementById("mg-user").value.trim();
+      const pass = document.getElementById("mg-pass").value;
+      const role = document.getElementById("mg-role").value;
+      const accs = getAccounts();
+      const me = currentAccount();
+
+      if (!name) return showAccErr("mg-error", "Nama lengkap tidak boleh kosong!");
+      if (!USERNAME_RE.test(user)) return showAccErr("mg-error", "Username minimal 3 karakter dan tidak boleh mengandung spasi!");
+      if (accs.some(a => a.id !== id && a.user.toLowerCase() === user.toLowerCase())) return showAccErr("mg-error", "Username tersebut sudah digunakan akun lain!");
+
+      if (!id) {
+        if (pass.length < 6) return showAccErr("mg-error", "Password awal minimal 6 karakter!");
+        const acc = makeAccount({ user, name, role, pass });
+        accs.push(acc);
+        saveAccounts(accs);
+        // siapkan data rapor kosong; identitas sekolah disalin dari data yang sedang dibuka admin
+        localStorage.setItem(workspaceKey(acc.id), JSON.stringify(createBlankTeacherState(name, state.school)));
+        showToast(`Akun ${name} berhasil dibuat.`);
+      } else {
+        const idx = accs.findIndex(a => a.id === id);
+        if (idx === -1) return;
+        if (pass && pass.length < 6) return showAccErr("mg-error", "Password baru minimal 6 karakter!");
+        const finalRole = (me && me.id === id) ? accs[idx].role : role;
+        if (accs[idx].role === "admin" && finalRole !== "admin" && accs.filter(a => a.role === "admin").length <= 1) {
+          return showAccErr("mg-error", "Minimal harus ada satu akun Admin!");
+        }
+        accs[idx].name = name;
+        accs[idx].user = user;
+        accs[idx].role = finalRole;
+        if (pass) {
+          accs[idx].salt = randomSalt();
+          accs[idx].hash = hashPass(pass, accs[idx].salt);
+        }
+        saveAccounts(accs);
+        showToast(pass ? "Akun diperbarui & password direset." : "Akun berhasil diperbarui.");
+      }
+      resetManageForm();
+      renderManageTable();
+      updateSessionUI();
+    }
+
+    function openTeacherData(id) {
+      if (!isAdmin()) return;
+      enterWorkspace(id);
+      showToast("Data guru dibuka. Gunakan tombol “Kembali ke data saya” di sidebar untuk kembali.");
+    }
+
+    function deleteManagedAccount(id) {
+      const accs = getAccounts();
+      const me = currentAccount();
+      const acc = accs.find(a => a.id === id);
+      if (!acc || !me || acc.id === me.id) return;
+      if (acc.role === "admin" && accs.filter(a => a.role === "admin").length <= 1) {
+        return showAccErr("mg-error", "Minimal harus ada satu akun Admin!");
+      }
+      showConfirm(`Hapus akun ${acc.name}?`, "Akun beserta SELURUH data rapor milik guru ini akan dihapus permanen dari browser ini. Pastikan sudah di-backup.", () => {
+        saveAccounts(getAccounts().filter(a => a.id !== id));
+        localStorage.removeItem(workspaceKey(id));
+        if (sessionStorage.getItem(AUTH_WORKSPACE_KEY) === id) enterWorkspace(me.id);
+        renderManageTable();
+        showToast("Akun guru dihapus.");
+      });
+    }
+
+    // ---- Backup / pulihkan seluruh guru ----
+    function exportAllData() {
+      if (!isAdmin()) return;
+      flushSave();
+      const accs = getAccounts();
+      const workspaces = {};
+      accs.forEach(a => {
+        const raw = localStorage.getItem(workspaceKey(a.id));
+        if (raw) { try { workspaces[a.id] = JSON.parse(raw); } catch (e) {} }
+      });
+      const payload = { type: "erapor-multiguru-backup", version: 1, exportedAt: new Date().toISOString(), accounts: accs, workspaces };
+      const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Backup_SEMUA_GURU_Rapor_SDIT_AsySyafii_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Backup seluruh guru berhasil diunduh.");
+    }
+
+    function importAllData(ev) {
+      const file = ev.target.files?.[0];
+      const input = ev.target;
+      if (!file || !isAdmin()) return;
+      const reader = new FileReader();
+      reader.onload = (r) => {
+        let parsed;
+        try {
+          parsed = JSON.parse(r.target.result);
+          const okAcc = Array.isArray(parsed.accounts) && parsed.accounts.length > 0 &&
+            parsed.accounts.every(a => a && a.id && a.user && a.name && a.role && a.salt && a.hash);
+          if (parsed.type !== "erapor-multiguru-backup" || !okAcc || typeof parsed.workspaces !== "object") throw new Error("Bukan file backup seluruh guru.");
+          if (!parsed.accounts.some(a => a.role === "admin")) throw new Error("Backup tidak memuat akun Admin.");
+        } catch (err) {
+          showToast("Gagal memuat backup: " + err.message, "err");
+          input.value = "";
+          return;
+        }
+        showConfirm("Pulihkan seluruh akun & data guru?", "Semua akun dan data rapor guru di browser ini akan DIGANTI dengan isi file backup.", () => {
+          const meId = sessionStorage.getItem(AUTH_CURRENT_ID_KEY);
+          if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+          getAccounts().forEach(a => localStorage.removeItem(workspaceKey(a.id)));
+          saveAccounts(parsed.accounts);
+          parsed.accounts.forEach(a => {
+            if (parsed.workspaces[a.id]) localStorage.setItem(workspaceKey(a.id), JSON.stringify(parsed.workspaces[a.id]));
+          });
+          const stillMe = parsed.accounts.find(a => a.id === meId && a.role === "admin");
+          if (stillMe) {
+            enterWorkspace(stillMe.id);
+            renderManageTable();
+            showToast("Seluruh akun & data guru berhasil dipulihkan.");
+          } else {
+            sessionStorage.clear();
+            location.reload();
+          }
+        });
+        input.value = "";
+      };
+      reader.readAsText(file);
+    }
+
     function handleLogout() {
       showConfirm("Keluar dari Aplikasi?", "Anda akan kembali ke halaman login.", () => {
+        flushSave();
         sessionStorage.removeItem(AUTH_SESSION_KEY);
-        document.getElementById("login-pass").value = "";
-        document.getElementById("login-screen").classList.remove("hidden");
+        sessionStorage.removeItem(AUTH_CURRENT_ID_KEY);
+        sessionStorage.removeItem(AUTH_WORKSPACE_KEY);
+        location.reload(); // bersihkan data guru dari memori & layar
       });
     }
 
