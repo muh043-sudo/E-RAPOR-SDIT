@@ -1454,8 +1454,8 @@
     // Aman dipublikasikan: anon/publishable key memang dirancang untuk dipakai di browser.
     // JANGAN pernah memasukkan "service_role" / "secret" key di sini.
     // =========================================================================
-    const SUPABASE_URL = "ISI_URL_SUPABASE_ANDA";            // contoh: https://abcdefgh.supabase.co
-    const SUPABASE_ANON_KEY = "ISI_ANON_PUBLIC_KEY_ANDA";    // Settings → API → anon / publishable key
+    const SUPABASE_URL = "https://lhtwalbtphhhnizercah.supabase.co";            // contoh: https://abcdefgh.supabase.co
+    const SUPABASE_ANON_KEY = "sb_publishable_I6zCXTctcplAuyIjNsnslg_zu_Q3wHP";    // Settings → API → anon / publishable key
     const EMAIL_DOMAIN = "rapor.sdit-asysyafii.id";           // domain email "palsu" untuk akun guru tanpa email
     const ONLINE = SUPABASE_URL.startsWith("https://") && !SUPABASE_URL.includes("ISI_") && SUPABASE_ANON_KEY.length > 20 && !SUPABASE_ANON_KEY.includes("ISI_");
     const sb = (ONLINE && window.supabase)
