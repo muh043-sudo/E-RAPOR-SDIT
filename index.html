@@ -5896,6 +5896,8 @@
       const loginLogo = document.getElementById("login-logo-preview");
       if (sideLogo && loginLogo && sideLogo.src) loginLogo.src = sideLogo.src;
       const errBox = document.getElementById("login-error");
+      const lf = document.querySelector(".login-footer");
+      if (lf) lf.textContent = "Mode ONLINE • terhubung ke Supabase • " + SUPABASE_URL.replace("https://", "");
       if (!sb) {
         errBox.textContent = "Gagal memuat pustaka Supabase (cek koneksi internet), lalu muat ulang halaman.";
         errBox.style.display = "block";
@@ -5949,9 +5951,14 @@
       try {
         const { data: email, error: e1 } = await sb.rpc("email_for_username", { p_username: u });
         if (e1) throw e1;
-        if (!email) return fail();
+        if (!email) return fail("Username “" + u + "” tidak ditemukan di database. Di mode online akun TIDAK memakai admin/sdit123 — akun admin harus dibuat dulu di Supabase (Langkah 4 panduan).");
         const { data, error } = await sb.auth.signInWithPassword({ email, password: p });
-        if (error || !data || !data.session) return fail();
+        if (error || !data || !data.session) {
+          const m = (error && error.message) || "";
+          if (/invalid login credentials/i.test(m)) return fail("Password salah untuk username ini.");
+          if (/not confirmed/i.test(m)) return fail("Email akun belum dikonfirmasi. Di Supabase: Authentication → Users → centang/konfirmasi user tersebut.");
+          return fail("Login gagal: " + (m || "tanpa keterangan"));
+        }
         const me = await loadOnlineProfiles(data.user.id);
         if (!me) {
           await sb.auth.signOut();
@@ -5968,7 +5975,14 @@
         showToast(`Selamat datang, ${me.name}!`);
       } catch (err) {
         console.error(err);
-        errBox.textContent = "Tidak dapat terhubung ke server. Periksa koneksi internet Anda.";
+        const m = (err && (err.message || err.details || err.hint)) || String(err);
+        let msg;
+        if ((err && err.code === "PGRST202") || /email_for_username|schema cache/i.test(m)) msg = "Database Supabase belum disiapkan: jalankan file 1_setup_database.sql di SQL Editor (Langkah 2 panduan).";
+        else if (/relation .* does not exist|PGRST205|profiles/i.test(m) && !/Failed to fetch/i.test(m)) msg = "Tabel database belum ada / tidak bisa dibaca. Jalankan 1_setup_database.sql (Langkah 2). Detail: " + m;
+        else if (/Failed to fetch|NetworkError|Load failed/i.test(m)) msg = "Tidak dapat terhubung ke server Supabase. Periksa internet, URL Supabase di file HTML, dan pastikan proyek tidak dalam keadaan dijeda (paused).";
+        else if (/Invalid API key|apikey|JWT/i.test(m)) msg = "Key Supabase di file HTML ditolak. Periksa SUPABASE_ANON_KEY (harus anon/publishable key). Detail: " + m;
+        else msg = "Kesalahan: " + m;
+        errBox.textContent = msg;
         errBox.style.display = "block";
       } finally {
         btn.disabled = false;
