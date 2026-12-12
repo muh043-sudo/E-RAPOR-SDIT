@@ -1062,6 +1062,7 @@
     @media (max-width: 600px) { .acc-grid { grid-template-columns: 1fr; } }
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
 <body>
 
@@ -1179,7 +1180,7 @@
         </div>
         <button type="button" class="btn-side danger" style="width:100%;margin-bottom:8px;justify-content:center;" onclick="handleLogout()">⎋ Keluar (Logout)</button>
         <div class="status-bar">
-          <span><i class="dot-live"></i>Auto-Save (250ms)</span>
+          <span id="sync-status"><i class="dot-live"></i>Auto-Save (250ms)</span>
           <span id="save-clock">16.59.32</span>
         </div>
       </div>
@@ -1446,6 +1447,20 @@
         <text x="90" y="159" font-family="Arial,sans-serif" font-size="7" font-weight="bold" fill="#b45309" text-anchor="middle">UNAAHA • KONAWE</text>
       </svg>
     `);
+
+    // =========================================================================
+    // KONFIGURASI SUPABASE (ISI 2 BARIS INI — lihat PANDUAN_SETUP_SUPABASE.md)
+    // Bila tidak diisi, aplikasi berjalan MODE LOKAL (data hanya di browser).
+    // Aman dipublikasikan: anon/publishable key memang dirancang untuk dipakai di browser.
+    // JANGAN pernah memasukkan "service_role" / "secret" key di sini.
+    // =========================================================================
+    const SUPABASE_URL = "ISI_URL_SUPABASE_ANDA";            // contoh: https://abcdefgh.supabase.co
+    const SUPABASE_ANON_KEY = "ISI_ANON_PUBLIC_KEY_ANDA";    // Settings → API → anon / publishable key
+    const EMAIL_DOMAIN = "rapor.sdit-asysyafii.id";           // domain email "palsu" untuk akun guru tanpa email
+    const ONLINE = SUPABASE_URL.startsWith("https://") && !SUPABASE_URL.includes("ISI_") && SUPABASE_ANON_KEY.length > 20 && !SUPABASE_ANON_KEY.includes("ISI_");
+    const sb = (ONLINE && window.supabase)
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } })
+      : null;
 
     const STORAGE_KEY_BASE = "erapor_sdit_asysyafii_v16";   // kunci lama (1 pengguna) — dipakai untuk migrasi
     const AUTH_SESSION_KEY = "erapor_sd_asysyafii_auth_v1";
@@ -1969,6 +1984,7 @@
           const key = activeStorageKey();
           if (!key) return; // belum login: jangan menyimpan apa pun
           localStorage.setItem(key, JSON.stringify(state));
+          if (ONLINE) queueCloudSave(immediate);
           const clk = document.getElementById("save-clock");
           if (clk) {
             clk.textContent = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -5207,6 +5223,7 @@
     const USERNAME_RE = /^\S{3,}$/;
 
     function getAccounts() {
+      if (ONLINE) return onlineProfiles;
       try {
         const raw = localStorage.getItem(AUTH_ACCOUNTS_KEY);
         if (raw) {
@@ -5255,10 +5272,12 @@
     function isAdmin() { const a = currentAccount(); return !!a && a.role === "admin"; }
 
     function flushSave() {
+      const hadPending = !!saveTimer;
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
       const key = activeStorageKey();
       if (key && state) {
         try { localStorage.setItem(key, JSON.stringify(state)); } catch (e) {}
+        if (ONLINE && hadPending) queueCloudSave(false);
       }
     }
 
@@ -5289,6 +5308,7 @@
 
     // Buka data milik satu guru (dipakai saat login & saat admin membuka data guru lain)
     function enterWorkspace(id) {
+      if (ONLINE) return enterWorkspaceOnline(id);
       flushSave();
       sessionStorage.setItem(AUTH_WORKSPACE_KEY, id);
       const key = workspaceKey(id);
@@ -5325,6 +5345,7 @@
     }
 
     function initAuth() {
+      if (ONLINE) return initAuthOnline();
       const loginScreen = document.getElementById("login-screen");
       const sideLogo = document.getElementById("side-logo-img");
       const loginLogo = document.getElementById("login-logo-preview");
@@ -5345,6 +5366,7 @@
 
     let loginFails = 0, loginLockUntil = 0;
     function handleLogin(e) {
+      if (ONLINE) return handleLoginOnline(e);
       e.preventDefault();
       const errBox = document.getElementById("login-error");
       const now = Date.now();
@@ -5412,7 +5434,7 @@
           <p style="font-size:12px;color:#64748b;margin-top:2px;">Setiap guru memiliki data rapor sendiri (siswa, nilai, hafalan) yang terpisah dari guru lain.</p>
           <div class="acc-table-wrap">
             <table class="acc-table">
-              <thead><tr><th>Nama</th><th>Username</th><th>Peran</th><th>Siswa</th><th>Aksi</th></tr></thead>
+              <thead><tr><th>Nama</th><th>Username</th><th>Peran</th><th>${ONLINE ? "Terakhir Sinkron" : "Siswa"}</th><th>Aksi</th></tr></thead>
               <tbody id="acc-table-body"></tbody>
             </table>
           </div>
@@ -5426,6 +5448,8 @@
                   <input type="text" id="mg-name" class="login-input" placeholder="Contoh: Ahmad Fauzi, S.Pd." required></div>
                 <div class="login-group"><label for="mg-user">Username *</label>
                   <input type="text" id="mg-user" class="login-input" placeholder="Minimal 3 karakter, tanpa spasi" required></div>
+                ${ONLINE ? `<div class="login-group"><label for="mg-email">Email (opsional)</label>
+                  <input type="email" id="mg-email" class="login-input" placeholder="Kosongkan bila guru tidak punya email"></div>` : ""}
                 <div class="login-group"><label for="mg-pass" id="mg-pass-label">Password Awal *</label>
                   <input type="text" id="mg-pass" class="login-input" placeholder="Minimal 6 karakter"></div>
                 <div class="login-group"><label for="mg-role">Peran</label>
@@ -5440,7 +5464,7 @@
               </div>
             </form>
           </div>
-          <div style="margin-top:14px;padding-top:12px;border-top:1px dashed #cbd5e1;">
+          <div style="margin-top:14px;padding-top:12px;border-top:1px dashed #cbd5e1;${ONLINE ? "display:none;" : ""}">
             <p style="font-size:12px;color:#475569;margin-bottom:8px;"><b>Cadangan seluruh guru</b> — satu file berisi semua akun &amp; data rapor, berguna untuk pindah perangkat atau berjaga-jaga bila data browser terhapus.</p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" class="btn btn-outline btn-sm" onclick="exportAllData()">⬇ Backup Semua Guru</button>
@@ -5455,7 +5479,7 @@
           <div class="card-header">
             <div>
               <h3 class="card-title">C. Akun Pengguna</h3>
-              <p class="card-desc">Ganti username dan password${admin ? ", serta tambah / kelola akun guru lain" : ""}.</p>
+              <p class="card-desc">Ganti username dan password${admin ? ", serta tambah / kelola akun guru lain" : ""}.${ONLINE ? " <b>Mode online:</b> akun & data tersimpan di server (Supabase) dan dapat dibuka dari perangkat mana pun." : ""}</p>
             </div>
           </div>
           ${own}
@@ -5479,6 +5503,7 @@
     }
 
     function handleUpdateAccount(e) {
+      if (ONLINE) return handleUpdateAccountOnline(e);
       e.preventDefault();
       const oldPass = document.getElementById("acc-old-pass").value;
       const newName = document.getElementById("acc-new-name").value.trim();
@@ -5513,6 +5538,7 @@
 
     // ---- Kelola akun guru (khusus admin) ----
     function renderManageTable() {
+      if (ONLINE) return renderManageTableOnline();
       if (!document.getElementById("acc-table-body")) return;
       const accs = getAccounts();
       const me = currentAccount();
@@ -5577,6 +5603,7 @@
     }
 
     function handleSaveManagedAccount(e) {
+      if (ONLINE) return handleSaveManagedOnline(e);
       e.preventDefault();
       if (!isAdmin()) return;
       const id = document.getElementById("mg-id").value;
@@ -5629,6 +5656,7 @@
     }
 
     function deleteManagedAccount(id) {
+      if (ONLINE) return deleteManagedOnline(id);
       const accs = getAccounts();
       const me = currentAccount();
       const acc = accs.find(a => a.id === id);
@@ -5708,6 +5736,7 @@
     }
 
     function handleLogout() {
+      if (ONLINE) return handleLogoutOnline();
       showConfirm("Keluar dari Aplikasi?", "Anda akan kembali ke halaman login.", () => {
         flushSave();
         sessionStorage.removeItem(AUTH_SESSION_KEY);
@@ -5715,6 +5744,401 @@
         sessionStorage.removeItem(AUTH_WORKSPACE_KEY);
         location.reload(); // bersihkan data guru dari memori & layar
       });
+    }
+
+    // =========================================================================
+    // 17. MODE ONLINE (SUPABASE): login, sinkron data & kelola pengguna
+    // =========================================================================
+    let onlineProfiles = [];
+    let onlineStamps = {};
+    let cloudPending = null;
+    let cloudTimer = null;
+    let cloudInFlight = null;
+    let cloudLocked = false;
+    const ONLINE_USERNAME_RE = /^[A-Za-z0-9._-]{3,}$/;
+    const USERNAME_MSG_ONLINE = "Username minimal 3 karakter: huruf, angka, titik, garis (tanpa spasi).";
+    const toProfile = r => ({ id: r.id, user: r.username, name: r.name, role: r.role, email: r.email });
+
+    function setSyncStatus(kind) {
+      const el = document.getElementById("sync-status");
+      if (!el || !ONLINE) return;
+      const map = { ok: "☁ Tersinkron", saving: "☁ Menyimpan…", err: "⚠ Gagal sinkron", offline: "⚠ Offline", locked: "⚠ Gagal memuat" };
+      el.textContent = map[kind] || "";
+      el.style.color = (kind === "ok" || kind === "saving") ? "" : "#fca5a5";
+    }
+
+    function queueCloudSave(immediate) {
+      if (cloudLocked) return;
+      const id = sessionStorage.getItem(AUTH_WORKSPACE_KEY);
+      if (!id || !state) return;
+      cloudPending = { id, json: JSON.stringify(state) };
+      try { localStorage.setItem(workspaceKey(id) + "__dirty", "1"); } catch (e) {}
+      setSyncStatus("saving");
+      clearTimeout(cloudTimer);
+      if (immediate) flushCloud();
+      else cloudTimer = setTimeout(flushCloud, 1500);
+    }
+
+    async function flushCloud() {
+      clearTimeout(cloudTimer);
+      if (cloudInFlight) { try { await cloudInFlight; } catch (e) {} }
+      if (!cloudPending) return true;
+      const p = cloudPending;
+      cloudPending = null;
+      cloudInFlight = (async () => {
+        const { error } = await sb.from("rapor_data").upsert(
+          { owner: p.id, data: JSON.parse(p.json), updated_at: new Date().toISOString() },
+          { onConflict: "owner" }
+        );
+        if (error) throw error;
+      })();
+      try {
+        await cloudInFlight;
+        if (!cloudPending) {
+          try { localStorage.removeItem(workspaceKey(p.id) + "__dirty"); } catch (e) {}
+          setSyncStatus("ok");
+        }
+        return true;
+      } catch (err) {
+        console.error("Sinkron gagal:", err);
+        if (!cloudPending) cloudPending = p;
+        setSyncStatus(navigator.onLine ? "err" : "offline");
+        clearTimeout(cloudTimer);
+        cloudTimer = setTimeout(flushCloud, 8000);
+        return false;
+      } finally {
+        cloudInFlight = null;
+      }
+    }
+
+    async function loadOnlineProfiles(myId) {
+      const { data, error } = await sb.from("profiles").select("id,username,name,role,email").order("name");
+      if (error) throw error;
+      onlineProfiles = (data || []).map(toProfile);
+      return onlineProfiles.find(a => a.id === myId) || null;
+    }
+
+    async function enterWorkspaceOnline(id) {
+      flushSave();
+      await flushCloud();
+      sessionStorage.setItem(AUTH_WORKSPACE_KEY, id);
+      const key = workspaceKey(id);
+      const cached = localStorage.getItem(key);
+      const dirty = localStorage.getItem(key + "__dirty") === "1";
+      cloudLocked = false;
+      let needUpload = false;
+      try {
+        const { data, error } = await sb.from("rapor_data").select("data,updated_at").eq("owner", id).maybeSingle();
+        if (error) throw error;
+        if (dirty && cached) {
+          needUpload = true; // ada perubahan offline yang belum terkirim
+          showToast("Mengunggah perubahan yang belum tersinkron…", "warn");
+        } else if (data) {
+          localStorage.setItem(key, JSON.stringify(data.data));
+          onlineStamps[id] = data.updated_at;
+        } else {
+          const acc = getAccounts().find(a => a.id === id);
+          localStorage.setItem(key, JSON.stringify(createBlankTeacherState(acc ? acc.name : "")));
+          needUpload = true;
+        }
+      } catch (err) {
+        console.error("Gagal memuat data:", err);
+        if (cached) {
+          showToast("Tidak dapat terhubung ke server. Memakai data tersimpan di perangkat ini.", "warn");
+          setSyncStatus("offline");
+        } else {
+          cloudLocked = true; // jangan menimpa data server dengan data kosong
+          localStorage.setItem(key, JSON.stringify(createBlankTeacherState("")));
+          setSyncStatus("locked");
+          showToast("Gagal memuat data dari server. Periksa koneksi lalu muat ulang halaman.", "err");
+        }
+      }
+      state = loadState();
+      activeTab = "sekolah";
+      nilaiViewMode = "bySubject";
+      printScope = "single";
+      activeSubjectId = state.subjects[0]?.id || "";
+      activeStudentId = state.students[0]?.id || "";
+      updateSessionUI();
+      updateHeaderBadges();
+      switchTab("sekolah");
+      if (needUpload && !cloudLocked) queueCloudSave(true);
+      else if (!cloudLocked && !dirty) setSyncStatus("ok");
+    }
+
+    async function initAuthOnline() {
+      const loginScreen = document.getElementById("login-screen");
+      const sideLogo = document.getElementById("side-logo-img");
+      const loginLogo = document.getElementById("login-logo-preview");
+      if (sideLogo && loginLogo && sideLogo.src) loginLogo.src = sideLogo.src;
+      const errBox = document.getElementById("login-error");
+      if (!sb) {
+        errBox.textContent = "Gagal memuat pustaka Supabase (cek koneksi internet), lalu muat ulang halaman.";
+        errBox.style.display = "block";
+        return;
+      }
+      try {
+        const { data: { session } } = await sb.auth.getSession();
+        if (session) {
+          const me = await loadOnlineProfiles(session.user.id);
+          if (me) {
+            sessionStorage.setItem(AUTH_SESSION_KEY, "true");
+            sessionStorage.setItem(AUTH_CURRENT_ID_KEY, me.id);
+            let ws = sessionStorage.getItem(AUTH_WORKSPACE_KEY) || me.id;
+            if (me.role !== "admin" || !onlineProfiles.some(a => a.id === ws)) ws = me.id;
+            loginScreen.classList.add("hidden");
+            await enterWorkspaceOnline(ws);
+            return;
+          }
+        }
+      } catch (err) {
+        console.error("Pulihkan sesi gagal:", err);
+      }
+      sessionStorage.removeItem(AUTH_SESSION_KEY);
+      sessionStorage.removeItem(AUTH_CURRENT_ID_KEY);
+      sessionStorage.removeItem(AUTH_WORKSPACE_KEY);
+      loginScreen.classList.remove("hidden");
+    }
+
+    async function handleLoginOnline(e) {
+      e.preventDefault();
+      const errBox = document.getElementById("login-error");
+      const now = Date.now();
+      if (now < loginLockUntil) {
+        errBox.textContent = `Terlalu banyak percobaan. Coba lagi dalam ${Math.ceil((loginLockUntil - now) / 1000)} detik.`;
+        errBox.style.display = "block";
+        return;
+      }
+      if (!sb) { errBox.textContent = "Pustaka Supabase belum termuat. Muat ulang halaman."; errBox.style.display = "block"; return; }
+      const u = document.getElementById("login-user").value.trim();
+      const p = document.getElementById("login-pass").value;
+      const btn = document.querySelector("#login-form .btn-login");
+      const fail = (msg) => {
+        loginFails++;
+        errBox.textContent = msg || "Username atau kata sandi salah!";
+        if (loginFails >= 5) { loginLockUntil = Date.now() + 30000; loginFails = 0; errBox.textContent = "Terlalu banyak percobaan gagal. Tunggu 30 detik."; }
+        errBox.style.display = "block";
+      };
+      btn.disabled = true;
+      const oldLabel = btn.textContent;
+      btn.textContent = "Memeriksa…";
+      try {
+        const { data: email, error: e1 } = await sb.rpc("email_for_username", { p_username: u });
+        if (e1) throw e1;
+        if (!email) return fail();
+        const { data, error } = await sb.auth.signInWithPassword({ email, password: p });
+        if (error || !data || !data.session) return fail();
+        const me = await loadOnlineProfiles(data.user.id);
+        if (!me) {
+          await sb.auth.signOut();
+          return fail("Akun ini belum terdaftar sebagai pengguna e-Rapor. Hubungi Admin.");
+        }
+        loginFails = 0;
+        sessionStorage.setItem(AUTH_SESSION_KEY, "true");
+        sessionStorage.setItem(AUTH_CURRENT_ID_KEY, me.id);
+        sessionStorage.removeItem(AUTH_WORKSPACE_KEY);
+        errBox.style.display = "none";
+        document.getElementById("login-pass").value = "";
+        document.getElementById("login-screen").classList.add("hidden");
+        await enterWorkspaceOnline(me.id);
+        showToast(`Selamat datang, ${me.name}!`);
+      } catch (err) {
+        console.error(err);
+        errBox.textContent = "Tidak dapat terhubung ke server. Periksa koneksi internet Anda.";
+        errBox.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldLabel;
+      }
+    }
+
+    async function handleUpdateAccountOnline(e) {
+      e.preventDefault();
+      const me = currentAccount();
+      if (!me) return;
+      const oldPass = document.getElementById("acc-old-pass").value;
+      const newName = document.getElementById("acc-new-name").value.trim();
+      const newUser = document.getElementById("acc-new-user").value.trim();
+      const newPass = document.getElementById("acc-new-pass").value;
+      const confirmPass = document.getElementById("acc-confirm-pass").value;
+      if (!newName) return showAccErr("acc-error", "Nama lengkap tidak boleh kosong!");
+      if (!ONLINE_USERNAME_RE.test(newUser)) return showAccErr("acc-error", USERNAME_MSG_ONLINE);
+      if (newPass) {
+        if (newPass.length < 6) return showAccErr("acc-error", "Password baru minimal 6 karakter!");
+        if (newPass !== confirmPass) return showAccErr("acc-error", "Konfirmasi password baru tidak cocok!");
+      }
+      try {
+        const { error: ae } = await sb.auth.signInWithPassword({ email: me.email, password: oldPass });
+        if (ae) return showAccErr("acc-error", "Password saat ini tidak sesuai!");
+        const { error: pe } = await sb.from("profiles").update({ username: newUser, name: newName }).eq("id", me.id);
+        if (pe) return showAccErr("acc-error", pe.code === "23505" ? "Username tersebut sudah digunakan akun lain!" : "Gagal menyimpan: " + pe.message);
+        if (newPass) {
+          const { error: ue } = await sb.auth.updateUser({ password: newPass });
+          if (ue) return showAccErr("acc-error", "Gagal mengganti password: " + ue.message);
+        }
+        await loadOnlineProfiles(me.id);
+        fillAccountForm();
+        updateSessionUI();
+        showToast(newPass ? "Username & password berhasil diperbarui!" : "Username / nama berhasil diperbarui!");
+      } catch (err) {
+        showAccErr("acc-error", "Tidak dapat terhubung ke server: " + (err.message || err));
+      }
+    }
+
+    async function callAdminFn(body) {
+      const { data, error } = await sb.functions.invoke("admin-users", { body });
+      if (error) {
+        let msg = error.message || "Gagal menghubungi server.";
+        try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (_) {}
+        throw new Error(msg);
+      }
+      if (data && data.error) throw new Error(data.error);
+      return data;
+    }
+
+    async function renderManageTableOnline() {
+      const body = document.getElementById("acc-table-body");
+      if (!body) return;
+      try {
+        const { data } = await sb.from("rapor_data").select("owner,updated_at");
+        (data || []).forEach(r => { onlineStamps[r.owner] = r.updated_at; });
+      } catch (e) {}
+      const accs = getAccounts();
+      const me = currentAccount();
+      const wsId = sessionStorage.getItem(AUTH_WORKSPACE_KEY);
+      body.innerHTML = accs.map(a => {
+        const isMe = me && a.id === me.id;
+        const isOpen = a.id === wsId;
+        const stamp = onlineStamps[a.id] ? new Date(onlineStamps[a.id]).toLocaleString("id-ID") : "—";
+        return `<tr>
+          <td><b>${esc(a.name)}</b>${isMe ? ' <span style="color:#64748b;font-size:11px;">(Anda)</span>' : ""}</td>
+          <td>@${esc(a.user)}</td>
+          <td><span class="role-chip ${a.role === "admin" ? "admin" : ""}">${a.role === "admin" ? "Admin" : "Guru"}</span></td>
+          <td style="font-size:11.5px;">${esc(stamp)}</td>
+          <td><div class="acc-actions">
+            ${isOpen ? '<span style="font-size:11px;color:#059669;font-weight:700;align-self:center;">● Sedang dibuka</span>' : `<button type="button" onclick="openTeacherData('${a.id}')">Buka Data</button>`}
+            <button type="button" onclick="editManagedAccount('${a.id}')">Ubah / Reset Sandi</button>
+            ${isMe ? "" : `<button type="button" class="del" onclick="deleteManagedAccount('${a.id}')">Hapus</button>`}
+          </div></td>
+        </tr>`;
+      }).join("");
+    }
+
+    async function handleSaveManagedOnline(e) {
+      e.preventDefault();
+      if (!isAdmin()) return;
+      const me = currentAccount();
+      const id = document.getElementById("mg-id").value;
+      const name = document.getElementById("mg-name").value.trim();
+      const user = document.getElementById("mg-user").value.trim();
+      const pass = document.getElementById("mg-pass").value;
+      const role = document.getElementById("mg-role").value;
+      const emailEl = document.getElementById("mg-email");
+      const email = ((emailEl && emailEl.value.trim()) || `${user.toLowerCase()}@${EMAIL_DOMAIN}`).toLowerCase();
+      const accs = getAccounts();
+
+      if (!name) return showAccErr("mg-error", "Nama lengkap tidak boleh kosong!");
+      if (!ONLINE_USERNAME_RE.test(user)) return showAccErr("mg-error", USERNAME_MSG_ONLINE);
+      if (accs.some(a => a.id !== id && a.user.toLowerCase() === user.toLowerCase())) return showAccErr("mg-error", "Username tersebut sudah digunakan akun lain!");
+
+      const btn = document.getElementById("mg-submit");
+      btn.disabled = true;
+      try {
+        if (!id) {
+          if (pass.length < 6) return showAccErr("mg-error", "Password awal minimal 6 karakter!");
+          const res = await callAdminFn({ action: "create", username: user, name, role, password: pass, email });
+          const { error } = await sb.from("rapor_data").upsert(
+            { owner: res.id, data: createBlankTeacherState(name, state.school), updated_at: new Date().toISOString() },
+            { onConflict: "owner" }
+          );
+          if (error) throw error;
+          showToast(`Akun ${name} berhasil dibuat.`);
+        } else {
+          const target = accs.find(a => a.id === id);
+          if (!target) return;
+          if (pass && pass.length < 6) return showAccErr("mg-error", "Password baru minimal 6 karakter!");
+          const finalRole = (me && me.id === id) ? target.role : role;
+          if (target.role === "admin" && finalRole !== "admin" && accs.filter(a => a.role === "admin").length <= 1) {
+            return showAccErr("mg-error", "Minimal harus ada satu akun Admin!");
+          }
+          const body = { action: "update", id, name, username: user, role: finalRole };
+          if (pass) body.password = pass;
+          await callAdminFn(body);
+          showToast(pass ? "Akun diperbarui & password direset." : "Akun berhasil diperbarui.");
+        }
+        await loadOnlineProfiles(me.id);
+        resetManageForm();
+        await renderManageTableOnline();
+        updateSessionUI();
+      } catch (err) {
+        showAccErr("mg-error", err.message || String(err));
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function deleteManagedOnline(id) {
+      const accs = getAccounts();
+      const me = currentAccount();
+      const acc = accs.find(a => a.id === id);
+      if (!acc || !me || acc.id === me.id) return;
+      if (acc.role === "admin" && accs.filter(a => a.role === "admin").length <= 1) {
+        return showAccErr("mg-error", "Minimal harus ada satu akun Admin!");
+      }
+      showConfirm(`Hapus akun ${acc.name}?`, "Akun beserta SELURUH data rapor milik guru ini akan dihapus permanen dari server. Pastikan sudah di-backup (Export JSON).", async () => {
+        try {
+          await callAdminFn({ action: "delete", id });
+          await loadOnlineProfiles(me.id);
+          try { localStorage.removeItem(workspaceKey(id)); localStorage.removeItem(workspaceKey(id) + "__dirty"); } catch (e) {}
+          if (sessionStorage.getItem(AUTH_WORKSPACE_KEY) === id) await enterWorkspaceOnline(me.id);
+          await renderManageTableOnline();
+          showToast("Akun guru dihapus.");
+        } catch (err) {
+          showAccErr("mg-error", err.message || String(err));
+        }
+      });
+    }
+
+    function handleLogoutOnline() {
+      showConfirm("Keluar dari Aplikasi?", "Anda akan kembali ke halaman login.", async () => {
+        flushSave();
+        const ok = await flushCloud();
+        if (!ok) {
+          showToast("Data belum tersinkron ke server. Periksa koneksi lalu coba keluar lagi.", "err");
+          return;
+        }
+        try { await sb.auth.signOut(); } catch (e) {}
+        // hapus salinan data guru di perangkat ini (penting untuk komputer bersama)
+        Object.keys(localStorage).filter(k => k.startsWith(STORAGE_KEY_BASE + "__ws_")).forEach(k => localStorage.removeItem(k));
+        sessionStorage.removeItem(AUTH_SESSION_KEY);
+        sessionStorage.removeItem(AUTH_CURRENT_ID_KEY);
+        sessionStorage.removeItem(AUTH_WORKSPACE_KEY);
+        location.reload();
+      });
+    }
+
+    // Form kelola pengguna: tangani kolom email (hanya mode online)
+    if (ONLINE) {
+      const _origReset = resetManageForm;
+      resetManageForm = function () {
+        _origReset();
+        const em = document.getElementById("mg-email");
+        if (em) { em.value = ""; em.disabled = false; }
+      };
+      const _origEdit = editManagedAccount;
+      editManagedAccount = function (id) {
+        _origEdit(id);
+        const acc = getAccounts().find(a => a.id === id);
+        const em = document.getElementById("mg-email");
+        if (em && acc) { em.value = acc.email || ""; em.disabled = true; }
+      };
+      window.addEventListener("beforeunload", (ev) => {
+        if (cloudPending || cloudInFlight) { ev.preventDefault(); ev.returnValue = ""; }
+      });
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") { flushSave(); flushCloud(); }
+      });
+      window.addEventListener("online", () => { if (cloudPending) flushCloud(); });
     }
 
     document.getElementById("sidebar-nav").addEventListener("click", (e) => {
