@@ -3379,47 +3379,69 @@ function autoFitRaporSheets() {
       });
     }
 
-    function renderTabCetak() {
-      const targetList = printScope === "all"
-        ? state.students
-        : [state.students.find(s => s.id === activeStudentId) || state.students[0]];
+   function renderTabCetak() {
+      const st = state.students.find(s => s.id === activeStudentId) || state.students[0];
+      activeStudentId = st.id;
 
-      // Jalankan auto-fit segera setelah DOM pratinjau terpasang
-      requestAnimationFrame(() => {
-        autoFitRaporSheets();
-      });
+      const sheetsHTML = printScope === "all"
+        ? state.students.map((s, idx) => buildStudent2PagesHTML(s, idx === state.students.length - 1)).join("")
+        : buildStudent2PagesHTML(st, true);
+
+      setTimeout(autoFitRaporSheets, 20);
 
       return `
         <div class="card no-print">
-          <div class="card-header" style="margin-bottom:0;">
-            <div>
-              <h3 class="card-title">Pratinjau &amp; Cetak Rapor F4 (216mm × 330mm)</h3>
-              <p class="card-desc">Format cetak F4 portrait 2 halaman per siswa (Halaman 1: Intrakurikuler &amp; Ekskul; Halaman 2: Hafalan Qur'an, Hadits/Doa &amp; BQL).</p>
-            </div>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <select style="width:auto;min-width:160px;" onchange="changePrintScope(this.value)">
-                <option value="single" ${printScope === "single" ? "selected" : ""}>Cetak 1 Siswa Aktif</option>
-                <option value="all" ${printScope === "all" ? "selected" : ""}>Cetak Semua (${state.students.length} Siswa)</option>
-              </select>
-              ${printScope === "single" ? `
-                <select style="width:auto;min-width:210px;font-weight:700;" onchange="changeActiveStudentPrint(this.value)">
-                  ${state.students.map((s, i) => `<option value="${s.id}" ${s.id === activeStudentId ? "selected" : ""}>${i + 1}. ${esc(s.name)}</option>`).join("")}
+          <div class="card-header" style="margin-bottom:0;border-bottom:none;padding-bottom:0;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div class="field">
+                <label>Pilihan Cetak</label>
+                <select style="width:auto;font-weight:700;" onchange="changePrintScope(this.value)">
+                  <option value="single" ${printScope === "single" ? "selected" : ""}>Pratinjau &amp; Cetak 1 Siswa Terpilih (2 Halaman F4)</option>
+                  <option value="all" ${printScope === "all" ? "selected" : ""}>Cetak Semua Siswa — Satu Kelas (${state.students.length * 2} Halaman F4)</option>
                 </select>
+              </div>
+
+              ${printScope === "single" ? `
+                <div class="field">
+                  <label>Pilih Peserta Didik</label>
+                  <select style="width:auto;min-width:230px;font-weight:700;" onchange="changePrintStudent(this.value)">
+                    ${state.students.map((s, i) => `<option value="${s.id}" ${s.id === st.id ? "selected" : ""}>${i + 1}. ${esc(s.name)}</option>`).join("")}
+                  </select>
+                </div>
               ` : ""}
-              <select style="width:auto;" onchange="changePreviewZoom(this.value)">
-                <option value="75" ${previewZoom === 75 ? "selected" : ""}>Zoom 75%</option>
-                <option value="90" ${previewZoom === 90 ? "selected" : ""}>Zoom 90%</option>
-                <option value="100" ${previewZoom === 100 ? "selected" : ""}>Zoom 100%</option>
-              </select>
-              <button type="button" class="btn btn-primary" onclick="autoFitRaporSheets(); window.print();">🖨 Cetak Rapor (F4)</button>
+
+              <div class="field">
+                <label>Zoom Pratinjau</label>
+                <div style="display:flex;gap:4px;">
+                  ${[75, 90, 100].map(z => `
+                    <button type="button" class="btn ${previewZoom === z ? "btn-primary" : "btn-outline"} btn-sm" onclick="setPreviewZoom(${z})">${z}%</button>
+                  `).join("")}
+                </div>
+              </div>
             </div>
+
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button type="button" class="btn btn-outline" style="padding:10px 14px;font-size:13px;" onclick="manualSaveAll('Tab 7: Pratinjau & Cetak Rapor')">
+                💾 Save
+              </button>
+              <button type="button" class="btn btn-primary" style="padding:10px 18px;font-size:13px;" onclick="executePrintRapor()">
+                🖨 Cetak / Simpan PDF (F4)
+              </button>
+            </div>
+          </div>
+          <div style="margin-top:8px;font-size:11.5px;color:#475569;">
+            <strong>Catatan Cetak:</strong> Ukuran kertas ditetapkan ke <strong>F4 / Folio (216 &times; 330 mm)</strong> dengan margin <strong>10 mm</strong>. Pada dialog print browser, pastikan <em>Paper Size</em> = <strong>F4 / Folio</strong> (atau <em>Legal/Custom 216&times;330mm</em>) dan <em>Scale</em> = <strong>100% (Actual Size)</strong>.
           </div>
         </div>
 
         <div class="f4-preview-stage">
-          <div class="f4-zoom-container" id="f4-zoom-box" style="transform:scale(${previewZoom / 100});">
-            ${targetList.map((st, idx) => buildStudent2PagesHTML(st, idx === targetList.length - 1)).join("")}
+          <div id="f4-zoom-box" class="f4-zoom-container" style="transform:scale(${previewZoom / 100});">
+            ${sheetsHTML}
           </div>
+        </div>
+      
+        <div class="no-print" style="margin-top:14px;display:flex;justify-content:flex-end;">
+          <button type="button" class="btn btn-primary" style="padding:9px 18px;font-size:13px;" onclick="manualSaveAll('Tab 7: Pratinjau & Cetak Rapor')">💾 Simpan Perubahan</button>
         </div>
       `;
     }
