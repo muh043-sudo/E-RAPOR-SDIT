@@ -3345,10 +3345,49 @@
       `;
     }
 
+function autoFitRaporSheets() {
+      const sheets = document.querySelectorAll(".rapor-sheet");
+      sheets.forEach(sheet => {
+        const inner = sheet.querySelector(".rapor-inner");
+        if (!inner) return;
+
+        // Reset skala & kepadatan ke default terlebih dahulu
+        sheet.style.setProperty("--rapor-scale", "1");
+        sheet.style.setProperty("--rapor-density", "1");
+        inner.style.width = "100%";
+        inner.style.height = "100%";
+
+        // Ukur tinggi maksimum area dalam (330mm - padding atas bawah 20mm = 310mm)
+        const maxH = sheet.clientHeight - 4;
+        const contentH = inner.scrollHeight;
+
+        if (contentH > maxH) {
+          // Tahap 1: Kurangi kepadatan font & padding tabel secara halus (maksimal turun ke 0.88)
+          const ratio = maxH / contentH;
+          const density = Math.max(0.88, ratio);
+          sheet.style.setProperty("--rapor-density", density.toFixed(3));
+
+          // Tahap 2: Jika masih sedikit berlebih (misal deskripsi TP sangat panjang), terapkan scale proporsional
+          const newContentH = inner.scrollHeight;
+          if (newContentH > maxH) {
+            const scale = Math.max(0.82, maxH / newContentH);
+            sheet.style.setProperty("--rapor-scale", scale.toFixed(4));
+            inner.style.width = (100 / scale).toFixed(2) + "%";
+            inner.style.height = (100 / scale).toFixed(2) + "%";
+          }
+        }
+      });
+    }
+
     function renderTabCetak() {
       const targetList = printScope === "all"
         ? state.students
         : [state.students.find(s => s.id === activeStudentId) || state.students[0]];
+
+      // Jalankan auto-fit segera setelah DOM pratinjau terpasang
+      requestAnimationFrame(() => {
+        autoFitRaporSheets();
+      });
 
       return `
         <div class="card no-print">
@@ -3372,7 +3411,7 @@
                 <option value="90" ${previewZoom === 90 ? "selected" : ""}>Zoom 90%</option>
                 <option value="100" ${previewZoom === 100 ? "selected" : ""}>Zoom 100%</option>
               </select>
-              <button type="button" class="btn btn-primary" onclick="window.print()">🖨 Cetak Rapor (F4)</button>
+              <button type="button" class="btn btn-primary" onclick="autoFitRaporSheets(); window.print();">🖨 Cetak Rapor (F4)</button>
             </div>
           </div>
         </div>
