@@ -1088,6 +1088,9 @@
           <input type="password" id="login-pass" class="login-input" placeholder="Masukkan kata sandi" required autocomplete="current-password">
         </div>
         <button type="submit" class="btn-login">Masuk ke Aplikasi →</button>
+        <div style="text-align:center;margin-top:12px;">
+          <a href="#" onclick="forgotPassword(event)" style="font-size:12px;color:#64748b;text-decoration:underline;">Lupa username / password?</a>
+        </div>
       </form>
 
       <div class="login-footer">
@@ -5394,6 +5397,27 @@
         if (loginFails >= 5) { loginLockUntil = now + 30000; loginFails = 0; errBox.textContent = "Terlalu banyak percobaan gagal. Tunggu 30 detik."; }
         errBox.style.display = "block";
       }
+    }
+
+    // Pemulihan akses dari halaman login
+    function forgotPassword(ev) {
+      ev.preventDefault();
+      if (ONLINE) {
+        alert("Mode online: minta Admin mereset password Anda (menu Data Sekolah & Siswa → Kelola Pengguna → Ubah / Reset Sandi).\n\nJika Admin yang lupa: buka dashboard Supabase → Authentication → Users → pilih akun admin → atur ulang password.\n\nUsername admin default: admin");
+        return;
+      }
+      const ok = confirm("Kembalikan SEMUA akun ke pengaturan awal?\n\n• admin / sdit123\n• walikelas / guru123\n\nData rapor (siswa, nilai, hafalan) TIDAK dihapus. Akun guru tambahan yang pernah dibuat akan hilang dan perlu dibuat ulang oleh Admin.\n\nLanjutkan?");
+      if (!ok) return;
+      try { localStorage.removeItem(AUTH_ACCOUNTS_KEY); } catch (e) {}
+      getAccounts(); // buat ulang akun bawaan
+      sessionStorage.removeItem(AUTH_SESSION_KEY);
+      sessionStorage.removeItem(AUTH_CURRENT_ID_KEY);
+      sessionStorage.removeItem(AUTH_WORKSPACE_KEY);
+      loginFails = 0; loginLockUntil = 0;
+      document.getElementById("login-error").style.display = "none";
+      document.getElementById("login-user").value = "admin";
+      document.getElementById("login-pass").value = "";
+      alert("Akun dikembalikan.\n\nSilakan masuk dengan:\nadmin / sdit123\natau\nwalikelas / guru123\n\nSegera ganti password setelah masuk.");
     }
 
     function togglePassVisibility(ids, show) {
