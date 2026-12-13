@@ -1723,7 +1723,8 @@
       const hafalanPredicates = [
         { id: "hp_a", code: "A", label: "Sangat Baik", desc: "Hafalan sangat lancar, makhraj dan tajwid sangat tepat." },
         { id: "hp_b", code: "B", label: "Baik", desc: "Hafalan baik dan cukup lancar, perlu muroja'ah rutin." },
-        { id: "hp_c", code: "C", label: "Cukup", desc: "Cukup hafal, perlu bimbingan dan pengulangan ayat/bacaan." }
+        { id: "hp_c", code: "C", label: "Cukup", desc: "Cukup hafal, perlu bimbingan dan pengulangan ayat/bacaan." },
+        { id: "hp_d", code: "D", label: "Perlu Bimbingan", desc: "Perlu pendampingan muroja'ah." }
       ];
 
       const students = [
@@ -1982,7 +1983,28 @@
     let previewZoom = 90;
     let saveTimer = null;
 
+    // Data lama yang masih memakai kode bawaan A,B,C otomatis mendapat D. Skema kode buatan sendiri tidak diubah.
+    function withHafalanPredD(list) {
+      if (!Array.isArray(list)) return list;
+      const codes = list.map(p => String((p && p.code) || "").trim().toUpperCase());
+      if (codes.includes("D")) return list;
+      if (codes.join(",") === "A,B,C") return [...list, { id: "hp_d", code: "D", label: "Perlu Bimbingan", desc: "Perlu pendampingan muroja'ah." }];
+      return list;
+    }
+    function migrateHafalanPredD(s) {
+      if (!s) return s;
+      s.hafalanPredicates = withHafalanPredD(s.hafalanPredicates);
+      Object.values(s.hafalan || {}).forEach(h => {
+        if (h && Array.isArray(h.customHafalanPredicates)) h.customHafalanPredicates = withHafalanPredD(h.customHafalanPredicates);
+      });
+      return s;
+    }
+
     function loadState() {
+      return migrateHafalanPredD(loadStateRaw());
+    }
+
+    function loadStateRaw() {
       try {
         const key = activeStorageKey();
         const raw = key ? localStorage.getItem(key) : null;
@@ -5157,6 +5179,7 @@
           if (!parsed.school || !Array.isArray(parsed.students)) throw new Error("Format JSON tidak valid");
           const def = createDefaultState();
           state = { ...def, ...parsed, school: { ...def.school, ...parsed.school } };
+          migrateHafalanPredD(state);
           triggerSave(true);
           switchTab(activeTab);
           showToast("Backup JSON berhasil dipulihkan!");
