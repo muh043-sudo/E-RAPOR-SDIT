@@ -813,8 +813,8 @@
     .rapor-p2 .sec-heading { margin: calc(11px * var(--rapor-density)) 0 calc(5px * var(--rapor-density)); }
     .rapor-p2 .tbl-rapor { margin-bottom: calc(10px * var(--rapor-density)); }
     .rapor-sign-wrap {
-      margin-top: auto;                                  /* berbagi sisa ruang dengan footer -> posisi proporsional */
-      padding-top: calc(16px * var(--rapor-density));    /* jarak minimum dari tabel */
+      margin-top: calc(8px * var(--rapor-density));      /* dekat dengan tabel C, tidak mepet */
+      padding-top: calc(18px * var(--rapor-density));
       padding-bottom: calc(8px * var(--rapor-density));
       font-size: calc(11pt * var(--rapor-density));
       line-height: 1.3;
@@ -3696,6 +3696,7 @@
       const zoomBox = document.getElementById("f4-zoom-box");
       if (zoomBox) zoomBox.style.transform = "none";
 
+      showToast("Di dialog print: Margins = None & hilangkan centang “Headers and footers”.");
       requestAnimationFrame(() => {
         setTimeout(() => {
           window.print();
@@ -3773,7 +3774,7 @@
             </div>
           </div>
           <div style="margin-top:8px;font-size:11.5px;color:#475569;">
-            <strong>Catatan Cetak:</strong> Ukuran kertas ditetapkan ke <strong>F4 / Folio (216 &times; 330 mm)</strong> dengan margin <strong>10 mm</strong>. Pada dialog print browser, pastikan <em>Paper Size</em> = <strong>F4 / Folio</strong> (atau <em>Legal/Custom 216&times;330mm</em>) dan <em>Scale</em> = <strong>100% (Actual Size)</strong>.
+            <strong>Catatan Cetak:</strong> Ukuran kertas ditetapkan ke <strong>F4 / Folio (216 &times; 330 mm)</strong> dengan margin <strong>10 mm</strong>. Pada dialog print browser, pastikan <em>Paper Size</em> = <strong>F4 / Folio</strong> (atau <em>Legal/Custom 216&times;330mm</em>) dan <em>Scale</em> = <strong>100% (Actual Size)</strong>. Agar alamat web (URL) dan nomor halaman dari browser <u>tidak ikut tercetak</u>, atur <em>Margins</em> = <strong>None</strong> dan <strong>hilangkan centang &ldquo;Headers and footers&rdquo;</strong> (Header dan footer).
           </div>
         </div>
 
