@@ -2016,8 +2016,30 @@
       return s;
     }
 
+    // Nama mapel bertipe Sub-Mapel selalu = "Kelompok Induk (Label Sub tanpa nomor)",
+    // sama dengan yang tercetak di rapor, mis. "Pendidikan Agama Islam (Aqidah)".
+    function stripSubNumber(label) {
+      return String(label || "").replace(/^\s*\d+\s*[.)\-:]*\s*/, "").trim();
+    }
+    function composedSubjectName(sub) {
+      if (sub && sub.isSubItem && String(sub.groupName || "").trim() && stripSubNumber(sub.subLabel)) {
+        return String(sub.groupName).trim() + " (" + stripSubNumber(sub.subLabel) + ")";
+      }
+      return sub ? sub.name : "";
+    }
+    function syncSubjectNames(s) {
+      if (!s || !Array.isArray(s.subjects)) return s;
+      s.subjects.forEach(x => {
+        if (x && x.isSubItem) {
+          const n = composedSubjectName(x);
+          if (n && n !== x.name) x.name = n;
+        }
+      });
+      return s;
+    }
+
     function loadState() {
-      return migrateHafalanPredD(loadStateRaw());
+      return syncSubjectNames(migrateHafalanPredD(loadStateRaw()));
     }
 
     function loadStateRaw() {
@@ -2502,7 +2524,7 @@
                   </div>
                   <div class="field" style="flex:1;min-width:160px;">
                     <label>Nama Mata Pelajaran #${idx + 1}</label>
-                    <input type="text" data-sub-id="${sub.id}" data-sub-field="name" value="${esc(sub.name)}" />
+                    <input type="text" data-sub-id="${sub.id}" data-sub-field="name" value="${esc(sub.name)}" ${sub.isSubItem ? 'readonly style="background:#f1f5f9;color:#475569;cursor:not-allowed;" title="Otomatis dari Kelompok Induk + Label Sub (sama dengan yang tercetak di rapor)"' : ""} />
                   </div>
                   <div class="field" style="width:115px;">
                     <label>Singkatan</label>
@@ -2520,6 +2542,7 @@
                     <input type="text" style="flex:1;min-width:130px;" placeholder="Nama Kelompok Induk (mis. Pendidikan Agama Islam)" data-sub-id="${sub.id}" data-sub-field="groupName" value="${esc(sub.groupName)}" />
                     <input type="text" style="width:145px;" placeholder="Label Sub (mis. 1. Aqidah)" data-sub-id="${sub.id}" data-sub-field="subLabel" value="${esc(sub.subLabel)}" />
                   ` : ""}
+                  ${sub.isSubItem ? `<div style="flex-basis:100%;font-size:11px;color:#64748b;">Nama mapel di atas otomatis mengikuti <b>Kelompok Induk + Label Sub</b> dan sama dengan yang tercetak di rapor (tercetak: <b>${esc(sub.groupName)}</b> &rarr; <b>${esc(sub.subLabel)}</b>).</div>` : ""}
                 </div>
 
                 <div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px;">
@@ -3865,7 +3888,17 @@
       if (t.dataset.subId && t.dataset.subField) {
         const sub = state.subjects.find(s => s.id === t.dataset.subId);
         if (sub) {
-          sub[t.dataset.subField] = t.dataset.subField === "groupNo" ? Number(t.value || 1) : t.value;
+          const fld = t.dataset.subField;
+          if (fld === "name" && sub.isSubItem) {            // nama sub-mapel dikunci: mengikuti Kelompok + Label Sub
+            t.value = sub.name;
+            return;
+          }
+          sub[fld] = fld === "groupNo" ? Number(t.value || 1) : t.value;
+          if ((fld === "groupName" || fld === "subLabel") && sub.isSubItem) {
+            sub.name = composedSubjectName(sub);
+            const ni = document.querySelector(`input[data-sub-id="${sub.id}"][data-sub-field="name"]`);
+            if (ni) ni.value = sub.name;
+          }
           triggerSave();
         }
         return;
@@ -4030,6 +4063,7 @@
         if (sub) {
           sub.isSubItem = t.checked;
           if (t.checked && !sub.groupName) sub.groupName = "Pendidikan Agama Islam";
+          syncSubjectNames(state);
           triggerSave(true);
           switchTab("mapel");
         }
@@ -5204,6 +5238,7 @@
           const def = createDefaultState();
           state = { ...def, ...parsed, school: { ...def.school, ...parsed.school } };
           migrateHafalanPredD(state);
+          syncSubjectNames(state);
           triggerSave(true);
           switchTab(activeTab);
           showToast("Backup JSON berhasil dipulihkan!");
