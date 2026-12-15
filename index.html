@@ -2038,6 +2038,39 @@
       return s;
     }
 
+    // Mengubah nama di kolom "Nama Mata Pelajaran" sub-mapel -> otomatis mengubah teks yang tercetak di rapor.
+    // Format yang dikenali: "Nama Kelompok (Nama Sub)"  ATAU hanya "Nama Sub".
+    function applySubjectNameToPrint(sub) {
+      const raw = String(sub.name || "").trim();
+      if (raw) {
+        const m = raw.match(/^(.*?)\s*\(\s*(.*?)\s*\)?\s*$/);
+        const prefixM = String(sub.subLabel || "").match(/^\s*(\d+\s*[.)\-:]*)\s*/);
+        const prefix = prefixM ? prefixM[1].trim() : "";
+        const oldGroup = sub.groupName;
+        let newGroup = oldGroup;
+        let labelText = raw;
+        if (m && m[2]) {
+          if (m[1].trim()) newGroup = m[1].trim();
+          labelText = m[2].trim();
+        }
+        sub.subLabel = (prefix ? prefix + " " : "") + labelText;
+        if (newGroup !== oldGroup) {
+          // ganti nama kelompok untuk semua sub-mapel dalam kelompok yang sama
+          state.subjects.forEach(s => { if (s.isSubItem && s.groupName === oldGroup) s.groupName = newGroup; });
+        }
+      }
+      syncSubjectNames(state);
+      state.subjects.forEach(s => {
+        if (!s.isSubItem) return;
+        ["name", "groupName", "subLabel"].forEach(f => {
+          const el = document.querySelector(`input[data-sub-id="${s.id}"][data-sub-field="${f}"]`);
+          if (el) el.value = s[f] || "";
+        });
+        const pv = document.getElementById("pv-" + s.id);
+        if (pv) pv.innerHTML = `<b>${esc(s.groupName)}</b> &rarr; <b>${esc(s.subLabel)}</b>`;
+      });
+    }
+
     function loadState() {
       return syncSubjectNames(migrateHafalanPredD(loadStateRaw()));
     }
@@ -2524,7 +2557,7 @@
                   </div>
                   <div class="field" style="flex:1;min-width:160px;">
                     <label>Nama Mata Pelajaran #${idx + 1}</label>
-                    <input type="text" data-sub-id="${sub.id}" data-sub-field="name" value="${esc(sub.name)}" ${sub.isSubItem ? 'readonly style="background:#f1f5f9;color:#475569;cursor:not-allowed;" title="Otomatis dari Kelompok Induk + Label Sub (sama dengan yang tercetak di rapor)"' : ""} />
+                    <input type="text" data-sub-id="${sub.id}" data-sub-field="name" value="${esc(sub.name)}" ${sub.isSubItem ? 'title="Ketik nama baru lalu tekan Enter / klik di luar kolom: tampilan rapor ikut berubah"' : ""} />
                   </div>
                   <div class="field" style="width:115px;">
                     <label>Singkatan</label>
@@ -2542,7 +2575,7 @@
                     <input type="text" style="flex:1;min-width:130px;" placeholder="Nama Kelompok Induk (mis. Pendidikan Agama Islam)" data-sub-id="${sub.id}" data-sub-field="groupName" value="${esc(sub.groupName)}" />
                     <input type="text" style="width:145px;" placeholder="Label Sub (mis. 1. Aqidah)" data-sub-id="${sub.id}" data-sub-field="subLabel" value="${esc(sub.subLabel)}" />
                   ` : ""}
-                  ${sub.isSubItem ? `<div style="flex-basis:100%;font-size:11px;color:#64748b;">Nama mapel di atas otomatis mengikuti <b>Kelompok Induk + Label Sub</b> dan sama dengan yang tercetak di rapor (tercetak: <b>${esc(sub.groupName)}</b> &rarr; <b>${esc(sub.subLabel)}</b>).</div>` : ""}
+                  ${sub.isSubItem ? `<div style="flex-basis:100%;font-size:11px;color:#64748b;">Ubah nama di kolom atas (format <b>Nama Kelompok (Nama Sub)</b> atau cukup <b>Nama Sub</b>), lalu tekan Enter / klik di luar kolom. Tercetak di rapor: <span id="pv-${sub.id}"><b>${esc(sub.groupName)}</b> &rarr; <b>${esc(sub.subLabel)}</b></span></div>` : ""}
                 </div>
 
                 <div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px;">
@@ -3889,8 +3922,9 @@
         const sub = state.subjects.find(s => s.id === t.dataset.subId);
         if (sub) {
           const fld = t.dataset.subField;
-          if (fld === "name" && sub.isSubItem) {            // nama sub-mapel dikunci: mengikuti Kelompok + Label Sub
-            t.value = sub.name;
+          if (fld === "name" && sub.isSubItem) {            // sub-mapel: ketikan disimpan dulu, diterapkan ke rapor saat selesai mengetik
+            sub.name = t.value;
+            triggerSave();
             return;
           }
           sub[fld] = fld === "groupNo" ? Number(t.value || 1) : t.value;
@@ -4049,6 +4083,16 @@
 
     document.addEventListener("change", (e) => {
       const t = e.target;
+
+      // Master Mapel: nama sub-mapel yang diketik diterapkan ke Kelompok Induk + Label Sub (yang tercetak di rapor)
+      if (t.dataset && t.dataset.subId && t.dataset.subField === "name") {
+        const sub = state.subjects.find(s => s.id === t.dataset.subId);
+        if (sub && sub.isSubItem) {
+          applySubjectNameToPrint(sub);
+          triggerSave(true);
+          return;
+        }
+      }
 
       // Pilihan Jenis Nomor Identitas Sekolah (NIP / NIY)
       if (t.dataset.school) {
