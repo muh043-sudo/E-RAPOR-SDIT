@@ -3704,7 +3704,11 @@
                 <div class="rapor-sign-col">
                   <div class="rs-role">Mengetahui,<br/>Orang Tua / Wali</div>
                   <div class="rs-space"></div>
-                  <div class="rs-name">( ........................................ )</div>
+                  <div class="rs-name">${(() => {
+                    const o = String(st.ortu || "").trim();
+                    const kosong = !o || /^(nama orang tua( ?\/ ?wali)?|-)$/i.test(o);   // placeholder bawaan dianggap kosong
+                    return kosong ? "( ........................................ )" : `( <strong>${esc(o)}</strong> )`;
+                  })()}</div>
                 </div>
                 <div class="rapor-sign-col">
                   <div class="rs-role">${esc(sc.tempatCetak)}, ${esc(sc.tanggalRapor)}<br/>Wali Kelas,</div>
